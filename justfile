@@ -1,125 +1,109 @@
-# screen-splitter task runner
+# screen-splitter task runner (Rust + Tauri)
 # Usage: just            (list tasks)
-#        just dev        (debug/develop the app on the current OS)
-#        just build      (standalone binary for the current OS/arch)
-#        just release    (standalone release binary for the current OS/arch)
-#        just build-all  (cross-compile every supported target)
+#        just dev        (run the app from source on the current OS)
+#        just test       (run workspace unit tests)
+#        just lint       (cargo fmt --check + clippy)
+#        just build      (standalone release binary for the current OS/arch)
+#        just release    (standalone release binary with version stamp)
+#        just bundle     (Tauri installers/packages for the current OS via the Tauri CLI)
 #        just VERSION=1.2.3 release  (custom version stamp)
 
 version := env("VERSION", `git describe --tags --dirty 2>/dev/null || echo 0.1.0`)
 os_name := os()
 arch_name := arch()
-goarch := if arch_name == "x86_64" { "amd64" } else if arch_name == "aarch64" { "arm64" } else { arch_name }
 exe := if os_name == "windows" { ".exe" } else { "" }
 bin := "dist/screen-splitter" + exe
-pkg := "github.com/bluefrog/screen-splitter/internal/model"
-ldflags := "-s -w -X " + pkg + ".Version=" + version
+arch_label := if arch_name == "aarch64" { "arm64" } else if arch_name == "x86_64" { "amd64" } else { arch_name }
+triple := if os_name == "windows" {
+    if arch_name == "x86_64" { "x86_64-pc-windows-msvc" } else if arch_name == "aarch64" { "aarch64-pc-windows-msvc" } else { arch_name }
+} else if os_name == "linux" {
+    if arch_name == "x86_64" { "x86_64-unknown-linux-gnu" } else if arch_name == "aarch64" { "aarch64-unknown-linux-gnu" } else { arch_name }
+} else if os_name == "macos" {
+    if arch_name == "x86_64" { "x86_64-apple-darwin" } else if arch_name == "aarch64" { "aarch64-apple-darwin" } else { arch_name }
+} else {
+    arch_name
+}
 
 # List available tasks
 default:
     @just --list
 
-# Print the version that will be stamped into binaries
+# Print the version and target that will be stamped into binaries
 version-info:
-    @echo "{{version}} ({{os_name}}/{{arch_name}})"
+    @echo "{{version}} ({{os_name}}/{{arch_name}} -> {{triple}})"
 
-# Run the app from source (first run opens the settings panel)
+# Run the app from source (debug profile)
 run:
-    go run ./cmd/screen-splitter
+    cargo run --package screen-splitter
 
-# Development mode: run the app from source with verbose logs (auto-opens the panel)
+# Development mode: run the app from source with verbose logs
 dev:
-    go run ./cmd/screen-splitter -dev
+    RUST_LOG=debug cargo run --package screen-splitter
 
-# Debug mode with Delve (requires: go install github.com/go-delve/delve/cmd/dlv@latest)
-debug:
-    dlv debug ./cmd/screen-splitter -- -dev
-
-# Run all tests
+# Run all workspace tests
 test:
-    go test ./...
+    cargo test --workspace
 
-# Run go vet and check formatting
+# Check formatting and run clippy (warnings are errors)
 lint:
-    go vet ./...
-    @unformatted="$(gofmt -l .)"; if [ -n "$unformatted" ]; then echo "gofmt needed for:"; echo "$unformatted"; exit 1; fi
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets -- -D warnings
 
-# Format all Go sources
+# Format all Rust sources
 fmt:
-    gofmt -w .
+    cargo fmt --all
 
-# Tidy go.mod / go.sum
-tidy:
-    go mod tidy
-
-# Regenerate embedded tray icons (requires Python + Pillow)
+# Regenerate application/tray icons (requires Python + Pillow)
 icons:
-    python tools/gen_icons.py
+    python scripts/gen_icons.py
 
-# Build a standalone binary for the current OS/arch into dist/
+# Build a standalone release binary for the current OS/arch into dist/
 build:
     #!/usr/bin/env sh
     set -eu
-    mkdir -p dist
-    cgo=0
-    gui=""
-    if [ "{{os_name}}" = "darwin" ]; then cgo=1; fi
-    if [ "{{os_name}}" = "windows" ]; then gui=" -H=windowsgui"; fi
-    CGO_ENABLED=$cgo go build -trimpath \
-        -ldflags "{{ldflags}}$gui" \
-        -o "{{bin}}" ./cmd/screen-splitter
-    echo "built {{bin}} ({{version}})"
+    just build-target {{os_name}} {{arch_name}}
 
-# Build a standalone binary for one target: just build-target <windows|linux|darwin> <amd64|arm64>
+# Build a standalone release binary for one target: just build-target <windows|linux|macos> <amd64|arm64|native>
 build-target target_os target_arch:
     #!/usr/bin/env sh
     set -eu
     mkdir -p dist
+    host_arch="{{arch_label}}"
+    if [ "{{target_os}}" != "{{os_name}}" ]; then
+        echo "error: cross-compiling the Tauri desktop app is not supported; build {{target_os}} on a {{target_os}} host (or use the GitHub Actions release workflow)" >&2
+        exit 1
+    fi
+    if [ "{{target_arch}}" != "native" ] && [ "{{target_arch}}" != "$host_arch" ] && [ "{{target_arch}}" != "{{arch_name}}" ]; then
+        echo "error: target arch {{target_arch}} does not match host {{arch_name}}; cross-arch builds are not supported" >&2
+        exit 1
+    fi
     ext=""
-    gui=""
-    cgo=0
-    if [ "{{target_os}}" = "windows" ]; then ext=".exe"; gui=" -H=windowsgui"; fi
-    if [ "{{target_os}}" = "darwin" ]; then
-        cgo=1
-        if [ "{{os_name}}" != "darwin" ]; then
-            echo "error: darwin builds require macOS (Objective-C / Accessibility framework)" >&2
-            exit 1
-        fi
-    fi
-    out="dist/screen-splitter-{{target_os}}-{{target_arch}}$ext"
-    GOOS={{target_os}} GOARCH={{target_arch}} CGO_ENABLED=$cgo go build -trimpath \
-        -ldflags "{{ldflags}}$gui" \
-        -o "$out" ./cmd/screen-splitter
-    echo "built $out ({{version}})"
+    if [ "{{target_os}}" = "windows" ]; then ext=".exe"; fi
+    out="dist/screen-splitter-{{target_os}}-${host_arch}${ext}"
+    ver="{{version}}"
+    ver="${ver#v}"
+    SCREEN_SPLITTER_VERSION="$ver" cargo build --release --locked --package screen-splitter
+    cp "target/release/screen-splitter{{exe}}" "$out"
+    echo "built $out ($ver)"
 
-# Build a standalone release executable for the current OS/arch into dist/
+# Build a standalone release binary with version stamp for the current OS/arch into dist/
 release: clean
-    @just build-target {{os_name}} {{goarch}}
-    @echo "release ready: dist/screen-splitter-{{os_name}}-{{goarch}}{{exe}} ({{version}})"
+    @just build-target {{os_name}} {{arch_name}}
+    @echo "release ready: dist/screen-splitter-{{os_name}}-{{arch_label}}{{exe}} ({{version}})"
 
-# Cross-compile standalone binaries for all targets buildable on this host
+# Build for the current host (desktop Tauri apps must be built natively per OS)
 build-all:
-    #!/usr/bin/env sh
-    set -eu
-    for target in "windows amd64" "windows arm64" "linux amd64" "linux arm64"; do
-        set -- $target
-        just build-target "$1" "$2"
-    done
-    if [ "{{os_name}}" = "darwin" ]; then
-        just build-target darwin amd64
-        just build-target darwin arm64
-    else
-        echo "note: skipping darwin targets (must be built on macOS)"
-    fi
+    @echo "note: Tauri desktop builds must run on each target OS; building current host ({{os_name}}/{{arch_label}}) only."
+    @just build
 
-# Install into $GOBIN / $GOPATH/bin
-install:
-    #!/usr/bin/env sh
-    set -eu
-    cgo=0
-    if [ "{{os_name}}" = "darwin" ]; then cgo=1; fi
-    CGO_ENABLED=$cgo go install -trimpath -ldflags "{{ldflags}}" ./cmd/screen-splitter
+# Build installers/bundles (.msi/.exe, .dmg, .deb/.AppImage) with the Tauri CLI
+bundle:
+    npx tauri build
 
-# Remove build outputs
+# Remove standalone build outputs
 clean:
     rm -rf dist
+
+# Remove all Cargo build outputs as well
+distclean: clean
+    cargo clean

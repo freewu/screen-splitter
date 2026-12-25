@@ -5,23 +5,29 @@
 ## 项目速览
 
 - **定位**：跨平台（Windows / Linux / macOS）轻量级桌面分屏工具，常驻系统托盘，支持把运行中的窗口拖动到分屏区域并占满该区域。
-- **技术栈**：Go（单二进制）+ 原生平台 API + 内嵌 HTML/CSS/JS 设置面板；任务管理使用 `just`。
-- **入口**：`cmd/screen-splitter/main.go`
-- **关键目录**：`internal/platform`（平台后端）、`internal/layout`（分屏算法）、`internal/app`（状态与吸附逻辑）、`internal/server`（本地 API）、`internal/webui`（面板前端）、`internal/tray`（托盘）。
+- **技术栈**：Rust（核心库 + 平台原生 API）+ Tauri v2（单可执行文件桌面壳 + 系统 WebView + 托盘）+ 内嵌静态 HTML/CSS/JS 设置面板；任务管理使用 `just`。
+- **入口**：`src-tauri/src/main.rs` → `screen_splitter_lib::run()`（`src-tauri/src/lib.rs`）
+- **关键目录**：
+  - `crates/core`（核心库：`model` 数据结构、`layout` 分屏算法、`config` 配置读写、`app` 状态与吸附逻辑、`platform` 平台后端）
+  - `crates/core/src/platform`（Windows Win32 / Linux X11 EWMH / macOS Accessibility+Cocoa，及 `native/darwin.m`）
+  - `src-tauri`（Tauri 托盘、窗口、IPC command、打包配置与图标）
+  - `ui`（内嵌设置面板前端）
+  - `scripts/gen_icons.py`（图标生成）
 - **远程仓库**：`origin` → `https://github.com/freewu/screen-splitter.git`，主分支 `main`。
 
 常用命令：
 
 ```sh
 just            # 查看任务
-just dev        # 当前系统开发模式：从源码运行（详细日志，自动打开面板）
-just debug      # Delve 断点调试（需安装 dlv）
-just test       # go test ./...
-just lint       # go vet + gofmt 检查
-just fmt        # gofmt -w .
-just build      # 当前平台独立可执行文件 -> dist/screen-splitter[.exe]
-just release    # 当前平台发布用独立可执行文件 -> dist/screen-splitter-<os>-<arch>[.exe]
-just build-all  # 交叉编译全部可构建目标
+just dev        # 当前系统开发模式：从源码运行（详细日志）
+just test       # cargo test --workspace
+just lint       # cargo fmt --check + cargo clippy -D warnings
+just fmt        # cargo fmt --all
+just build      # 当前平台独立发布可执行文件 -> dist/screen-splitter-<os>-<arch>[.exe]
+just release    # 清理 dist/ 后构建带版本号戳的独立发布可执行文件
+just bundle     # 使用 Tauri CLI 打包安装包（需 npm install）
+just build-all  # 仅构建当前主机（Tauri 桌面端不支持跨 OS 编译）
+just icons      # 重新生成图标（Python + Pillow）
 ```
 
 ## 硬性规则
@@ -36,7 +42,7 @@ just build-all  # 交叉编译全部可构建目标
    just lint
    just test
    ```
-2. 将本次改动全部提交（不要把 `dist/`、临时文件、密钥提交进仓库；`dist/` 已在 `.gitignore` 中）：
+2. 将本次改动全部提交（不要把 `dist/`、`target/`、`node_modules/`、`src-tauri/gen/schemas/`、临时文件、密钥提交进仓库；这些已在 `.gitignore` 中）：
    ```sh
    git status
    git add -A
@@ -55,9 +61,11 @@ just build-all  # 交叉编译全部可构建目标
 当用户要求“修改版本号 / 发版 / release / 发布新版本”（例如“升级到 0.2.0”）时，必须执行完整发布流程：
 
 1. **确认版本号**：目标版本为 `X.Y.Z`，对应 Git tag `vX.Y.Z`。确认工作区干净、`main` 已推送、`just lint` 与 `just test` 通过。
-2. **更新仓库内版本信息（如有需要）**：
-   - 项目版本由 `git describe --tags --dirty || echo 0.1.0`（`justfile` 中的 `version` 变量）自动推导；无 tag 时的兜底值位于 `justfile` 的 `version` 定义，可同步更新为新的开发版本号。
-   - 若代码/文档中存在硬编码版本号（`README` 等），同步更新并提交（遵循规则 1：commit + push）。
+2. **更新仓库内版本信息**：
+   - `crates/core/Cargo.toml`、`src-tauri/Cargo.toml`、`package.json` 的 `version` 字段更新为 `X.Y.Z`，同步 `src-tauri/tauri.conf.json` 的 `version` 字段与 `Cargo.lock`（运行 `cargo check --workspace` 自动刷新）；
+   - `justfile` 中的兜底版本号可同步更新；
+   - 修改后遵循规则 1：`just fmt && just lint && just test` → commit → push。
+   - 发布构建会通过 `SCREEN_SPLITTER_VERSION`（由 tag 派生）在编译期把版本号注入二进制。
 3. **汇总本版本开发内容**：对比上一个 tag 与本次的提交，整理发布说明：
    ```sh
    git fetch --tags
@@ -94,18 +102,20 @@ just build-all  # 交叉编译全部可构建目标
 | Windows | 独立 `.exe`（amd64 / arm64，含 zip 包） | ✅ 已支持 |
 | Linux | 独立可执行文件（amd64 / arm64，含 tar.gz 包） | ✅ 已支持 |
 | macOS | 独立可执行文件（amd64 / arm64，含 tar.gz 包） | ✅ 已支持（需在 macOS runner 上编译） |
-| iOS | `.ipa` / 安装包 | ⚠️ 待移动端适配（当前桌面托盘代码依赖 Win32/X11/Cocoa 桌面 API，无法直接编译为 iOS 应用；`release.yml` 已预留位置） |
-| Android | `.apk` / 安装包 | ⚠️ 待移动端适配（同上，需新增 Android 工程与 Android SDK 构建任务；`release.yml` 已预留位置） |
+| iOS | `.ipa` / 安装包 | ⚠️ 待移动端适配（当前是桌面托盘应用，`src-tauri` 与 `crates/core` 依赖 Win32/X11/Cocoa 桌面 API，且未生成 Tauri 移动端工程 `gen/android`、`gen/apple`；`release.yml` 已预留位置） |
+| Android | `.apk` / 安装包 | ⚠️ 待移动端适配（同上，需新增 Android 工程并配置 Android SDK/NDK 构建任务；`release.yml` 已预留位置） |
 
-**iOS / Android 说明**：本项目当前是桌面托盘应用，`internal/platform` 与 `internal/tray` 依赖桌面系统 API，无法直接产出 iOS/Android 可执行文件。接到版本号修改指令时，仍需触发工作流并如实说明 iOS/Android 的当前状态；待仓库新增移动端工程后，必须在 `.github/workflows/release.yml` 补齐 `ios`、`android` 打包 job，并同步更新本表。
+**iOS / Android 说明**：Tauri v2 虽支持移动端，但本项目当前是桌面托盘应用，`crates/core/src/platform` 与托盘代码依赖桌面系统 API，无法直接产出 iOS/Android 可执行文件。接到版本号修改指令时，仍需触发工作流并如实说明 iOS/Android 的当前状态；待仓库新增移动端工程后，必须在 `.github/workflows/release.yml` 补齐 `ios`、`android` 打包 job，并同步更新本表。
 
 ## 开发注意事项
 
 - **平台构建**：
-  - Windows/Linux 目标可 `CGO_ENABLED=0` 交叉编译；
-  - macOS 目标依赖 Objective-C / Cocoa / Accessibility，必须在 macOS 上 `CGO_ENABLED=1` 构建（`internal/platform/darwin_darwin.m` 带 `_darwin` 后缀构建约束）；
-  - `justfile` 中 `just build` / `just release` / `just build-target` 已处理上述差异。
-- **安全**：设置面板服务仅绑定 `127.0.0.1` 随机端口，所有 `/api/*` 必须校验每次启动随机生成的 token；前端资源必须内嵌，不引入外部网络资源。
+  - Tauri 桌面应用需在目标 OS 上原生构建：Windows（MSVC 工具链 + WebView2）、Linux（WebKitGTK 4.1 等见 README）、macOS（Xcode 命令行工具，`crates/core/native/darwin.m` 通过 `build.rs` 用 `cc` 编译）；
+  - `just build-target` / `just build` 仅支持当前主机，跨平台产物由 GitHub Actions 原生 runner 矩阵生成。
+- **安全**：
+  - 设置面板通过 Tauri IPC（`invoke`）调用受控 command，不再监听本地 HTTP 端口，不暴露令牌接口；
+  - 前端资源必须内嵌（`ui/` 静态文件），不引入外部网络资源；
+  - `src-tauri/capabilities/default.json` 只授予主窗口必要的最小权限。
 - **平台限制**：Linux Wayland 下无法移动其它应用窗口，后端需保持降级提示；macOS 需辅助功能权限，权限缺失时返回 `needs-accessibility` 并引导授权。
-- **Windows 环境**：`just` 使用 Git Bash 的 `sh` 执行脚本（配方为 POSIX sh 语法）；`gofmt` 由 `just lint` 检查。
+- **Windows 环境**：`just` 使用 Git Bash 的 `sh` 执行脚本（配方为 POSIX sh 语法）；`just lint` 使用 `cargo fmt --check` 与 `clippy`；在 MSYS/Git Bash 中直接从终端前台启动 GUI 程序可能因 WebView2 初始化而崩溃，验证 UI 请在 PowerShell/资源管理器等原生环境启动（`just dev` 建议配合 PowerShell 或 `cargo run`）。
 - **不要**修改或删除 `LICENSE` 中的版权信息。

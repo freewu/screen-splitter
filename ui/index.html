@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分屏助手 · Screen Splitter</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.png" alt="" class="logo">
+      <div>
+        <h1>分屏助手</h1>
+        <span class="sub">Screen Splitter</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="switch" id="snapToggleWrap" title="在桌面上拖动窗口到分屏区域时自动吸附">
+        <input type="checkbox" id="snapToggle">
+        <span class="track"></span>
+        <span class="switch-label">拖动窗口自动吸附</span>
+      </label>
+      <button id="refreshBtn" class="btn ghost">刷新窗口</button>
+    </div>
+  </header>
+
+  <div id="notice" class="banner hidden"></div>
+  <div id="permission" class="banner warn hidden">
+    <span id="permissionText">需要「辅助功能」权限才能列出并移动其它应用的窗口。</span>
+    <button id="grantBtn" class="btn small">去授权</button>
+  </div>
+
+  <main class="layout">
+    <section class="panel preview-panel">
+      <div class="panel-head">
+        <h2>屏幕分屏</h2>
+        <span id="version" class="muted"></span>
+      </div>
+
+      <div id="monitorTabs" class="tabs"></div>
+
+      <div class="controls">
+        <div class="control">
+          <label>分屏方式</label>
+          <div id="typeButtons" class="segmented"></div>
+        </div>
+        <div class="control">
+          <label>分屏数量 <b id="countValue">4</b> 块</label>
+          <input type="range" id="countRange" min="2" max="16" step="1" value="4">
+          <div class="ticks"><span>2</span><span>4</span><span>8</span><span>12</span><span>16</span></div>
+        </div>
+        <div class="control hidden" id="ratioControl">
+          <label>主区域比例 <b id="ratioValue">60%</b></label>
+          <input type="range" id="ratioRange" min="20" max="80" step="1" value="60">
+          <div class="ticks"><span>20%</span><span>50%</span><span>80%</span></div>
+        </div>
+        <div class="control apply-control">
+          <label>&nbsp;</label>
+          <button id="applyAllBtn" class="btn">应用到全部屏幕</button>
+        </div>
+      </div>
+
+      <div class="preview-wrap">
+        <div id="preview" class="preview">
+          <div id="zonesLayer" class="zones-layer"></div>
+          <div id="previewEmpty" class="preview-empty hidden"></div>
+        </div>
+      </div>
+
+      <p class="hint" id="previewHint">
+        将右侧运行中的程序<strong>拖动</strong>到任意分屏即可占满该区域；也可以先单击选中程序，再点击分屏。
+      </p>
+    </section>
+
+    <section class="panel windows-panel">
+      <div class="panel-head">
+        <h2>运行中的程序</h2>
+        <span id="windowCount" class="badge">0</span>
+      </div>
+      <div class="search-row">
+        <input type="search" id="searchInput" placeholder="搜索程序或窗口标题…" autocomplete="off">
+        <button id="refreshBtn2" class="btn ghost small">刷新</button>
+      </div>
+      <div id="windowsList" class="windows-list"></div>
+      <div id="windowsEmpty" class="empty hidden">没有可拖动的窗口</div>
+      <div class="panel-foot">
+        <span id="selectedHint" class="muted">未选中程序</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

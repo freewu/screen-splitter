@@ -2,13 +2,13 @@
 
 轻量级跨平台（Windows / Linux / macOS）桌面分屏工具：常驻系统托盘，把屏幕划分为 2–16 个区域，并可将正在运行的程序窗口**拖动到任意分屏区域，占满该区域**。
 
-- **单一 Go 可执行文件**：无 Electron、无运行时依赖，安装即用。
-- **极低资源占用**：常驻托盘 + 本地回环 HTTP 设置面板（仅在打开面板时使用浏览器），后台只有一个事件循环/轻量轮询。
-- **托盘控制**：点击托盘图标或菜单「打开设置面板」打开界面；「退出」立即退出。
+- **Rust + Tauri v2 桌面应用**：单一原生可执行文件 + 系统 WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK），无 Electron、无服务端进程。
+- **极低资源占用**：常驻托盘；设置面板是内嵌静态前端 + Tauri IPC，后台只有一个事件循环/轻量拖动监听。
+- **托盘控制**：点击托盘图标或菜单「打开设置面板」打开界面；「退出」立即退出；关闭面板只隐藏到托盘。
 - **任意分屏布局**：`网格`、`纵向列`、`横向行`、`主左`、`主右`、`主上`、`主下`，数量 2–16 可调，主区域比例 20%–80% 可调；支持按屏幕单独覆盖或一键应用到全部屏幕。
 - **拖动占满**：
   - 在设置面板中把「运行中的程序」卡片拖到分屏预览中的区域，或先选中程序再点击区域；
-  - 在桌面上直接拖动任意窗口，松手后窗口会自动吸附到其中心所在的分屏区域（可通过托盘面板中的「拖动窗口自动吸附」开关关闭）。
+  - 在桌面上直接拖动任意窗口，松手后窗口会自动吸附到其中心所在的分屏区域（可通过设置面板中的「拖动窗口自动吸附」开关关闭）。
 
 ## 平台支持
 
@@ -37,38 +37,40 @@ macOS 上移动其它应用的窗口需要辅助功能权限；设置面板会�
 
 ## 构建（使用 `just`）
 
-本项目使用 [`just`](https://github.com/casey/just) 管理任务，需要 Go 1.22+（Linux/Windows 交叉编译使用 `CGO_ENABLED=0`，macOS 构建需要 Xcode 命令行工具）。
+本项目使用 [`just`](https://github.com/casey/just) 管理任务，需要 Rust 1.77+ 工具链（stable）与 Cargo（首次构建自动拉取 crates）。
+Linux 构建还需要 WebKitGTK 等系统依赖：
+
+```sh
+# Debian / Ubuntu
+sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+  libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev
+```
 
 ```sh
 just                # 查看所有任务
-just run            # 从源码运行
-just dev            # 当前系统开发模式：从源码运行（详细日志、自动打开设置面板）
-just debug          # 使用 Delve 调试器启动（需 go install github.com/go-delve/delve/cmd/dlv@latest）
-just release        # 为当前系统生成独立发布可执行文件 dist/screen-splitter-<os>-<arch>[.exe]
-just test           # 运行测试
-just lint           # go vet + gofmt 检查
-just fmt            # 格式化 Go 代码
-just build          # 为当前平台构建独立可执行文件 dist/screen-splitter[.exe]
-just build-all      # 交叉编译 Windows/Linux（macOS 上额外编译 darwin）全部独立可执行文件
-just build-target windows amd64   # 指定目标平台架构
-just install        # 安装到 $GOPATH/bin
+just run            # 从源码运行（debug profile）
+just dev            # 开发模式：RUST_LOG=debug 从源码运行
+just test           # cargo test --workspace（布局/配置/吸附核心单元测试）
+just lint           # cargo fmt --check + cargo clippy -D warnings
+just fmt            # cargo fmt --all
+just build          # 为当前平台构建发布可执行文件 dist/screen-splitter-<os>-<arch>[.exe]
+just release        # 清理 dist/ 后为当前平台生成带版本号戳的发布可执行文件
+just build-target windows amd64   # 指定平台架构（只支持本机原生构建）
+just build-all      # 提示桌面端需在各目标系统上构建，并构建当前平台
+just bundle         # 使用 Tauri CLI 打包安装包（.msi/.dmg/.deb/.AppImage，需 npm install）
 just clean          # 清理 dist/
+just distclean      # 清理 dist/ 与 cargo target/
+just icons          # 重新生成应用/托盘图标（需要 Python + Pillow）
 just VERSION=1.2.3 release        # 指定写入二进制的版本号
 ```
 
-调试说明：
-- `just dev` 直接从源码运行应用（`go run ./cmd/screen-splitter -dev`）：输出详细日志（包括带令牌的本地设置地址 `dev settings URL`）、自动打开设置面板，按 `Ctrl+C` 退出。
-- 需要断点调试时使用 `just debug`（依赖 [`dlv`](https://github.com/go-delve/delve)：`go install github.com/go-delve/delve/cmd/dlv@latest`）。
-- 设置 `SCREEN_SPLITTER_NO_OPEN=1` 可阻止自动打开浏览器（适合自动化/无界面测试）。
-- `just release` 会先清理 `dist/`，再为当前系统/架构生成独立可执行文件，例如 Windows amd64 下输出 `dist/screen-splitter-windows-amd64.exe`。
+说明：
+- 桌面端 Tauri 应用不支持跨操作系统编译：Windows / Linux / macOS 产物必须在对应系统上构建（CI 使用原生 runner 矩阵）。`just build-all` 因此仅构建当前主机。
+- `just release` 会先清理 `dist/`，再为当前系统/架构生成独立可执行文件，例如 Windows amd64 下输出 `dist/screen-splitter-windows-amd64.exe`；版本号通过 `SCREEN_SPLITTER_VERSION` 在编译期注入。
+- `just bundle` 调用 Tauri CLI 生成安装包；发布工作流上传的是独立可执行文件的 zip / tar.gz 包。
+- macOS 拖窗/移动窗口依赖 Objective-C 桥接（`crates/core/native/darwin.m`，通过 `build.rs` 用 `cc` 编译，需要 Xcode 命令行工具）。
 
-构建产物为**独立单文件可执行程序**：
-
-- `dist/screen-splitter.exe`（Windows，`-H=windowsgui` 无控制台窗口）
-- `dist/screen-splitter`（Linux / macOS）
-- `just build-all` 会生成 `dist/screen-splitter-<os>-<arch>[.exe]`，其中 darwin 目标必须在 macOS 上构建（依赖 Objective-C / Cocoa / Accessibility 框架）。
-
-图标已嵌入二进制；如需重新生成托盘图标：
+图标已内置于 `src-tauri/icons/` 与 `ui/favicon.png`；如需重新生成：
 
 ```sh
 just icons   # 需要 Python + Pillow
@@ -77,26 +79,30 @@ just icons   # 需要 Python + Pillow
 ## 架构说明
 
 ```
-cmd/screen-splitter/    入口：加载配置、启动本地设置服务与托盘
-internal/model/         共享数据结构（Rect/Layout/Monitor/WindowInfo/State）
-internal/layout/        分屏算法（网格/列/行/主区域 + 比例），含单元测试
-internal/config/        JSON 配置读写（原子写入）
-internal/platform/      平台原生窗口管理后端
-  platform_windows.go   Win32：显示器/窗口枚举、图标提取、SetWindowPos、SetWinEventHook
-  platform_linux.go     X11：RandR + EWMH 窗口枚举/移动/图标、指针轮询拖动检测
-  platform_darwin.go    macOS：Accessibility API（AXUIElement）+ Cocoa/CGWindowList
-  darwin_darwin.m       Objective-C 桥接实现
-internal/app/           状态聚合、布局应用、拖动吸附逻辑
-internal/server/        仅监听 127.0.0.1 随机端口的本地 HTTP API + 静态面板
-internal/webui/         嵌入的前端静态资源（原 HTML/CSS/JS，无构建步骤）
-internal/tray/          系统托盘（fyne.io/systray；Windows ico / macOS 模板图标 / Linux png）
-internal/assets/        内嵌图标资源
-tools/gen_icons.py      图标生成脚本
+Cargo.toml              Rust workspace（crates/core + src-tauri）
+crates/core/            与 UI 无关的核心库（可单元测试）
+  src/model.rs          共享数据结构（Rect/Layout/Monitor/WindowInfo/State）
+  src/layout.rs         分屏算法（网格/列/行/主区域 + 比例），含单元测试
+  src/config.rs         JSON 配置读写（原子写入）
+  src/app.rs            状态聚合、布局应用、拖动吸附逻辑，含单元测试
+  src/platform/         平台原生窗口管理后端（Backend trait）
+    windows.rs          Win32：显示器/窗口枚举、图标提取、SetWindowPos、SetWinEventHook
+    linux.rs            X11：RandR + EWMH 窗口枚举/移动/图标、指针轮询拖动检测
+    macos.rs            macOS：Accessibility API（AXUIElement）+ Cocoa/CGWindowList
+  native/darwin.m       Objective-C 桥接实现
+src-tauri/              Tauri v2 桌面外壳
+  src/lib.rs            托盘、单实例、窗口隐藏/显示与 IPC command（get_state/get_windows/set_layout/...）
+  tauri.conf.json       窗口、打包与安全配置
+  capabilities/         Tauri 权限能力（仅主窗口核心权限）
+  icons/                应用图标（ico/icns/png）
+ui/                     内嵌静态设置面板（index.html / app.js / style.css，无构建步骤）
+scripts/gen_icons.py    图标生成脚本
 ```
 
 安全设计：
-- 设置服务仅监听 `127.0.0.1` 随机端口，所有 `/api/*` 请求必须携带每次启动随机生成的令牌（`X-Auth-Token` 或 `?t=`），防止其它本机网页/程序调用。
-- 前端资源全部内嵌，无 CDN、无外部网络请求。
+- 设置面板直接通过 Tauri IPC（`invoke`）调用受控 command，不再监听任何本地 HTTP 端口，也不对外暴露令牌接口。
+- 前端资源全部内嵌，无 CDN、无外部网络请求；`tauri.conf.json` 未启用远程 URL 加载。
+- 平台原生调用集中在 `crates/core/src/platform/`，其余逻辑与 UI 解耦。
 
 ## 许可
 

@@ -1,0 +1,372 @@
+use std::sync::{Arc, Mutex};
+
+use crate::config::{Config, ConfigStore};
+use crate::layout;
+use crate::model::{ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State, WindowsResponse};
+use crate::platform::{Backend, DragEvent, PERM_OK};
+use crate::VERSION;
+
+pub struct AppCore {
+    cfg: ConfigStore,
+    backend: Box<dyn Backend>,
+    snap_lock: Mutex<()>,
+}
+
+impl AppCore {
+    pub fn new(store: ConfigStore, backend: Box<dyn Backend>) -> Self {
+        Self {
+            cfg: store,
+            backend,
+            snap_lock: Mutex::new(()),
+        }
+    }
+
+    pub fn config_path(&self) -> String {
+        self.cfg.path().display().to_string()
+    }
+
+    pub fn start_drag_watch(self: &Arc<Self>) -> Result<(), String> {
+        let core = Arc::clone(self);
+        self.backend
+            .watch_drag(Box::new(move |ev| core.handle_drag(ev)));
+        Ok(())
+    }
+
+    fn layout_for(cfg: &Config, monitor_id: &str) -> Layout {
+        if let Some(l) = cfg.monitors.get(monitor_id) {
+            if let Ok(n) = layout::normalize(l.clone()) {
+                return n;
+            }
+        }
+        layout::normalize(cfg.default_layout.clone()).unwrap_or_else(|_| layout::default_layout())
+    }
+
+    fn build_monitors(&self, cfg: &Config) -> Result<Vec<MonitorState>, String> {
+        let monitors = self.backend.monitors()?;
+        Ok(monitors
+            .into_iter()
+            .map(|m| {
+                let l = Self::layout_for(cfg, &m.id);
+                layout::monitor_state(m, l)
+            })
+            .collect())
+    }
+
+    pub fn state(&self) -> State {
+        let cfg = self.cfg.snapshot();
+        let mut st = State {
+            version: VERSION.to_string(),
+            platform: self.backend.name().to_string(),
+            monitors: Vec::new(),
+            windows: Vec::new(),
+            snap_on_drag: cfg.snap_on_drag,
+            default_layout: cfg.default_layout.clone(),
+            permission: self.backend.permission().to_string(),
+            notice: self.backend.notice(),
+            can_drag_snap: self.backend.can_drag_snap(),
+        };
+        match self.build_monitors(&cfg) {
+            Ok(ms) => st.monitors = ms,
+            Err(e) => st.notice = join_notice(&st.notice, &e),
+        }
+        if st.permission == PERM_OK {
+            match self.backend.windows() {
+                Ok(w) => st.windows = w,
+                Err(e) => st.notice = join_notice(&st.notice, &e),
+            }
+        }
+        st
+    }
+
+    pub fn windows(&self) -> WindowsResponse {
+        let permission = self.backend.permission().to_string();
+        if permission != PERM_OK {
+            return WindowsResponse {
+                windows: Vec::new(),
+                permission,
+            };
+        }
+        match self.backend.windows() {
+            Ok(windows) => WindowsResponse {
+                windows,
+                permission,
+            },
+            Err(_) => WindowsResponse {
+                windows: Vec::new(),
+                permission,
+            },
+        }
+    }
+
+    pub fn set_layout(&self, monitor_id: &str, l: Layout) -> Result<MonitorState, String> {
+        if monitor_id.is_empty() {
+            return Err("缺少屏幕标识".into());
+        }
+        let nl = layout::normalize(l)?;
+        self.cfg.update(|c| {
+            c.monitors.insert(monitor_id.to_string(), nl.clone());
+            Ok(())
+        })?;
+        let cfg = self.cfg.snapshot();
+        self.build_monitors(&cfg)?
+            .into_iter()
+            .find(|m| m.monitor.id == monitor_id)
+            .ok_or_else(|| format!("未找到屏幕: {monitor_id}"))
+    }
+
+    pub fn apply_all(&self, l: Layout) -> Result<ApplyAllResponse, String> {
+        let nl = layout::normalize(l)?;
+        self.cfg.update(|c| {
+            c.default_layout = nl.clone();
+            c.monitors.clear();
+            Ok(())
+        })?;
+        let monitors = self.build_monitors(&self.cfg.snapshot())?;
+        Ok(ApplyAllResponse {
+            monitors,
+            default_layout: nl,
+        })
+    }
+
+    pub fn set_snap_on_drag(&self, enabled: bool) -> Result<(), String> {
+        self.cfg.update(|c| {
+            c.snap_on_drag = enabled;
+            Ok(())
+        })
+    }
+
+    pub fn request_permission(&self) {
+        self.backend.request_permission();
+    }
+
+    pub fn snap_window(
+        &self,
+        window_id: &str,
+        monitor_id: &str,
+        zone_index: usize,
+    ) -> Result<(), String> {
+        if window_id.is_empty() {
+            return Err("缺少窗口标识".into());
+        }
+        let _guard = self.snap_lock.lock().unwrap();
+        let monitors = self.backend.monitors()?;
+        let target: &Monitor = monitors
+            .iter()
+            .find(|m| m.id == monitor_id)
+            .ok_or_else(|| format!("未找到屏幕: {monitor_id}"))?;
+        let cfg = self.cfg.snapshot();
+        let l = Self::layout_for(&cfg, &target.id);
+        let zones = layout::zones(&l, target.rect);
+        let zone = zones
+            .get(zone_index)
+            .ok_or_else(|| format!("分屏序号超出范围: {zone_index}"))?;
+        self.backend.snap(window_id, zone.rect)
+    }
+
+    pub fn handle_drag(&self, ev: DragEvent) {
+        let cfg = self.cfg.snapshot();
+        if !cfg.snap_on_drag {
+            return;
+        }
+        let _guard = self.snap_lock.lock().unwrap();
+        let monitors = match self.backend.monitors() {
+            Ok(m) => m,
+            Err(_) => return,
+        };
+        let (cx, cy) = ev.rect.center();
+        for m in &monitors {
+            if !m.bounds.contains(cx, cy) && !m.rect.contains(cx, cy) {
+                continue;
+            }
+            let l = Self::layout_for(&cfg, &m.id);
+            let zones = layout::zones(&l, m.rect);
+            let Some(zi) = layout::zone_at(&zones, cx, cy) else {
+                return;
+            };
+            let target = zones[zi].rect;
+            if nearly_equal(ev.rect, target, 3) {
+                return;
+            }
+            let _ = self.backend.snap(&ev.window_id, target);
+            return;
+        }
+    }
+}
+
+fn nearly_equal(a: Rect, b: Rect, tol: i32) -> bool {
+    let d = (a.x - b.x).abs() + (a.y - b.y).abs() + (a.w - b.w).abs() + (a.h - b.h).abs();
+    d <= tol * 4
+}
+
+fn join_notice(a: &str, b: &str) -> String {
+    if a.is_empty() {
+        b.to_string()
+    } else if b.is_empty() || a == b {
+        a.to_string()
+    } else {
+        format!("{a}；{b}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ConfigStore;
+    use crate::model::WindowInfo;
+    use crate::platform::{Backend, PERM_OK};
+    use std::fs;
+    use std::sync::{Arc, Mutex};
+
+    type SnapLog = Arc<Mutex<Vec<(String, Rect)>>>;
+
+    struct MockBackend {
+        snaps: SnapLog,
+    }
+
+    impl Backend for MockBackend {
+        fn name(&self) -> &'static str {
+            "mock"
+        }
+        fn monitors(&self) -> Result<Vec<Monitor>, String> {
+            Ok(vec![Monitor {
+                id: "m1".into(),
+                name: "M1".into(),
+                primary: true,
+                rect: Rect {
+                    x: 0,
+                    y: 0,
+                    w: 1000,
+                    h: 500,
+                },
+                bounds: Rect {
+                    x: 0,
+                    y: 0,
+                    w: 1000,
+                    h: 500,
+                },
+                scale: 1.0,
+            }])
+        }
+        fn windows(&self) -> Result<Vec<WindowInfo>, String> {
+            Ok(Vec::new())
+        }
+        fn snap(&self, window_id: &str, rect: Rect) -> Result<(), String> {
+            self.snaps
+                .lock()
+                .unwrap()
+                .push((window_id.to_string(), rect));
+            Ok(())
+        }
+        fn watch_drag(&self, _cb: Box<dyn Fn(DragEvent) + Send + Sync>) {}
+        fn permission(&self) -> &'static str {
+            PERM_OK
+        }
+        fn request_permission(&self) {}
+        fn notice(&self) -> String {
+            String::new()
+        }
+        fn can_drag_snap(&self) -> bool {
+            true
+        }
+    }
+
+    fn temp_store(tag: &str) -> (ConfigStore, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("ss-app-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        (ConfigStore::load(dir.join("config.json")), dir)
+    }
+
+    #[test]
+    fn applies_and_snaps_window() {
+        let (store, dir) = temp_store("snap");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: snaps.clone(),
+            }),
+        );
+        let st = app.state();
+        assert_eq!(st.monitors.len(), 1);
+        assert_eq!(st.monitors[0].zones.len(), 4);
+
+        app.set_layout(
+            "m1",
+            Layout {
+                kind: "columns".into(),
+                count: 2,
+                ratio: 0.6,
+            },
+        )
+        .unwrap();
+        app.snap_window("abc", "m1", 1).unwrap();
+        {
+            let log = snaps.lock().unwrap();
+            assert_eq!(log.len(), 1);
+            assert_eq!(log[0].0, "abc");
+            assert_eq!(
+                log[0].1,
+                Rect {
+                    x: 500,
+                    y: 0,
+                    w: 500,
+                    h: 500
+                }
+            );
+        }
+        let res = app.apply_all(Layout {
+            kind: "rows".into(),
+            count: 3,
+            ratio: 0.5,
+        });
+        assert_eq!(res.unwrap().monitors[0].zones.len(), 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drag_snap_uses_center_point_and_respects_toggle() {
+        let (store, dir) = temp_store("drag");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: snaps.clone(),
+            }),
+        );
+        app.handle_drag(DragEvent {
+            window_id: "w1".into(),
+            rect: Rect {
+                x: 900,
+                y: 0,
+                w: 100,
+                h: 100,
+            },
+        });
+        {
+            let log = snaps.lock().unwrap();
+            assert_eq!(log.len(), 1);
+            // grid/4 on 1000x500 is four columns; center x=950 -> last zone.
+            assert_eq!(
+                log[0].1,
+                Rect {
+                    x: 750,
+                    y: 0,
+                    w: 250,
+                    h: 500
+                }
+            );
+        }
+        app.set_snap_on_drag(false).unwrap();
+        app.handle_drag(DragEvent {
+            window_id: "w2".into(),
+            rect: Rect {
+                x: 900,
+                y: 0,
+                w: 100,
+                h: 100,
+            },
+        });
+        assert_eq!(snaps.lock().unwrap().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
