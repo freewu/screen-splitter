@@ -126,9 +126,10 @@ impl WindowsBackend {
     }
 
     fn window_icon(&self, hwnd: HWND, exe: &str, pid: u32, fallback: &str) -> String {
+        // Icons returned by WM_GETICON / GetClassLongPtrW are owned by the window or
+        // its class, so they must not be destroyed here.
         if let Some(hicon) = icon_from_window(hwnd) {
             if let Some(url) = icon_to_data_url(hicon) {
-                unsafe { windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon(hicon) };
                 return url;
             }
         }
@@ -530,14 +531,19 @@ fn icon_to_data_url(hicon: HICON) -> Option<String> {
         }
         let old = SelectObject(hdc, hbmp);
         let ok = DrawIconEx(hdc, 0, 0, hicon, size, size, 0, ptr::null_mut(), DI_NORMAL);
+        // Copy the pixels while the DIB section is still alive: `bits` becomes
+        // dangling as soon as the bitmap is deleted.
+        let mut raw = vec![0u8; (size * size * 4) as usize];
+        if ok != 0 {
+            ptr::copy_nonoverlapping(bits as *const u8, raw.as_mut_ptr(), raw.len());
+        }
         SelectObject(hdc, old);
         DeleteObject(hbmp);
         DeleteDC(hdc);
         if ok == 0 {
             return None;
         }
-        let raw = std::slice::from_raw_parts(bits as *const u8, (size * size * 4) as usize);
-        let mut rgba = vec![0u8; (size * size * 4) as usize];
+        let mut rgba = vec![0u8; raw.len()];
         let mut any = false;
         for i in 0..(size * size) as usize {
             let b = raw[i * 4];
