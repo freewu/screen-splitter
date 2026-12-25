@@ -42,7 +42,8 @@ macOS 上移动其它应用的窗口需要辅助功能权限；设置面板会�
 ```sh
 just                # 查看所有任务
 just run            # 从源码运行
-just dev            # 当前系统调试/开发模式（详细日志、自动打开面板；安装 dlv 后自动使用 Delve 调试器）
+just dev            # 当前系统开发模式：从源码运行（详细日志、自动打开设置面板）
+just debug          # 使用 Delve 调试器启动（需 go install github.com/go-delve/delve/cmd/dlv@latest）
 just release        # 为当前系统生成独立发布可执行文件 dist/screen-splitter-<os>-<arch>[.exe]
 just test           # 运行测试
 just lint           # go vet + gofmt 检查
@@ -56,7 +57,8 @@ just VERSION=1.2.3 release        # 指定写入二进制的版本号
 ```
 
 调试说明：
-- `just dev` 会带 `-dev` 参数运行：输出详细日志（包括带令牌的本地设置地址 `dev settings URL`）、自动打开设置面板，并在检测到 [`dlv`](https://github.com/go-delve/delve) 时以 `dlv debug` 启动以便断点调试（未安装时回退到 `go run`）。
+- `just dev` 直接从源码运行应用（`go run ./cmd/screen-splitter -dev`）：输出详细日志（包括带令牌的本地设置地址 `dev settings URL`）、自动打开设置面板，按 `Ctrl+C` 退出。
+- 需要断点调试时使用 `just debug`（依赖 [`dlv`](https://github.com/go-delve/delve)：`go install github.com/go-delve/delve/cmd/dlv@latest`）。
 - 设置 `SCREEN_SPLITTER_NO_OPEN=1` 可阻止自动打开浏览器（适合自动化/无界面测试）。
 - `just release` 会先清理 `dist/`，再为当前系统/架构生成独立可执行文件，例如 Windows amd64 下输出 `dist/screen-splitter-windows-amd64.exe`。
 

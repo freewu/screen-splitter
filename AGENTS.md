@@ -14,7 +14,8 @@
 
 ```sh
 just            # 查看任务
-just dev        # 当前系统调试（详细日志，安装 dlv 时自动用 Delve）
+just dev        # 当前系统开发模式：从源码运行（详细日志，自动打开面板）
+just debug      # Delve 断点调试（需安装 dlv）
 just test       # go test ./...
 just lint       # go vet + gofmt 检查
 just fmt        # gofmt -w .

@@ -27,18 +27,13 @@ version-info:
 run:
     go run ./cmd/screen-splitter
 
-# Develop/debug the app on the current OS (verbose logs, auto-open panel, Delve when installed)
+# Development mode: run the app from source with verbose logs (auto-opens the panel)
 dev:
-    #!/usr/bin/env sh
-    set -eu
-    echo "dev mode: {{os_name}}/{{goarch}} ({{version}})"
-    if command -v dlv >/dev/null 2>&1; then
-        echo "using delve: dlv debug ./cmd/screen-splitter -- -dev"
-        exec dlv debug ./cmd/screen-splitter -- -dev
-    fi
-    echo "delve (dlv) not found; running with verbose logs: go run ./cmd/screen-splitter -dev"
-    echo "tip: install delve for step debugging: go install github.com/go-delve/delve/cmd/dlv@latest"
-    exec go run ./cmd/screen-splitter -dev
+    go run ./cmd/screen-splitter -dev
+
+# Debug mode with Delve (requires: go install github.com/go-delve/delve/cmd/dlv@latest)
+debug:
+    dlv debug ./cmd/screen-splitter -- -dev
 
 # Run all tests
 test:
