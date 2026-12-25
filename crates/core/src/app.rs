@@ -74,12 +74,6 @@ impl AppCore {
             Ok(ms) => st.monitors = ms,
             Err(e) => st.notice = join_notice(&st.notice, &e),
         }
-        if st.permission == PERM_OK {
-            match self.backend.windows() {
-                Ok(w) => st.windows = w,
-                Err(e) => st.notice = join_notice(&st.notice, &e),
-            }
-        }
         st
     }
 
@@ -252,24 +246,39 @@ impl AppCore {
             Ok(m) => m,
             Err(_) => return,
         };
-        let (cx, cy) = ev.rect.center();
-        for m in &monitors {
-            if !m.bounds.contains(cx, cy) && !m.rect.contains(cx, cy) {
-                continue;
-            }
-            let l = Self::layout_for(&cfg, &m.id);
-            let zones = layout::zones(&l, m.rect);
-            let Some(zi) = layout::zone_at(&zones, cx, cy) else {
+        // Prefer the pointer position: for windows larger than a zone (or even larger
+        // than the monitor) the window center can be far away from where the user
+        // dropped it, or even off every monitor.
+        let center = ev.rect.center();
+        let points: Vec<(i32, i32)> = match ev.cursor {
+            Some(c) if c != center => vec![c, center],
+            _ => vec![center],
+        };
+        for (px, py) in points {
+            for m in &monitors {
+                if !m.bounds.contains(px, py) && !m.rect.contains(px, py) {
+                    continue;
+                }
+                let l = Self::layout_for(&cfg, &m.id);
+                let zones = layout::zones(&l, m.rect);
+                let zi = layout::zone_at(&zones, px, py).or_else(|| {
+                    // Pointer over taskbar / outside work area: clamp into the work area.
+                    let cx = px.clamp(m.rect.x, m.rect.x + m.rect.w - 1);
+                    let cy = py.clamp(m.rect.y, m.rect.y + m.rect.h - 1);
+                    layout::zone_at(&zones, cx, cy)
+                });
+                let Some(zi) = zi else {
+                    continue;
+                };
+                let target = zones[zi].rect;
+                if nearly_equal(ev.rect, target, 3) {
+                    return;
+                }
+                if self.animate_snap(&ev.window_id, ev.rect, target).is_ok() {
+                    self.notify_snap(&m.id, zi);
+                }
                 return;
-            };
-            let target = zones[zi].rect;
-            if nearly_equal(ev.rect, target, 3) {
-                return;
             }
-            if self.animate_snap(&ev.window_id, ev.rect, target).is_ok() {
-                self.notify_snap(&m.id, zi);
-            }
-            return;
         }
     }
 }
@@ -430,6 +439,7 @@ mod tests {
                 w: 100,
                 h: 100,
             },
+            cursor: None,
         });
         let first_len;
         {
@@ -457,8 +467,46 @@ mod tests {
                 w: 100,
                 h: 100,
             },
+            cursor: None,
         });
         assert_eq!(snaps.lock().unwrap().len(), first_len);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn large_window_snaps_to_zone_under_pointer() {
+        let (store, dir) = temp_store("large");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: snaps.clone(),
+            }),
+        );
+        // Window larger than the monitor, centered off-screen; pointer dropped in the
+        // right-most zone (grid/4 on 1000x500 -> x 750..1000).
+        app.handle_drag(DragEvent {
+            window_id: "big".into(),
+            rect: Rect {
+                x: -1500,
+                y: -800,
+                w: 3000,
+                h: 2000,
+            },
+            cursor: Some((900, 250)),
+        });
+        let log = snaps.lock().unwrap();
+        assert!(!log.is_empty());
+        assert_eq!(log.last().unwrap().0, "big");
+        assert_eq!(
+            log.last().unwrap().1,
+            Rect {
+                x: 750,
+                y: 0,
+                w: 250,
+                h: 500
+            }
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

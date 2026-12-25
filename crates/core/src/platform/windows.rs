@@ -6,8 +6,10 @@ use std::ptr;
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{
+    DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplayMonitors,
     GetMonitorInfoW, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC,
@@ -22,8 +24,8 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::Shell::ExtractIconExW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, DrawIconEx, EnumWindows, GetClassLongPtrW, GetClassNameW, GetMessageW,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    DispatchMessageW, DrawIconEx, EnumWindows, GetClassLongPtrW, GetClassNameW, GetCursorPos,
+    GetMessageW, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SendMessageTimeoutW,
     SetProcessDPIAware, SetWindowPos, ShowWindow, TranslateMessage, DI_NORMAL,
     EVENT_SYSTEM_MOVESIZEEND, GCLP_HICON, GCLP_HICONSM, GWL_EXSTYLE, GWL_STYLE, HICON, ICON_BIG,
@@ -193,13 +195,16 @@ impl Backend for WindowsBackend {
             } else if IsZoomed(hwnd) != 0 {
                 ShowWindow(hwnd, SW_RESTORE);
             }
+            // Windows 10/11 windows carry invisible resize borders; expand the raw
+            // window rect so the visible frame fills the requested zone exactly.
+            let (left, top, right, bottom) = frame_insets(hwnd);
             let ok = SetWindowPos(
                 hwnd,
                 ptr::null_mut(),
-                rect.x,
-                rect.y,
-                rect.w.max(1),
-                rect.h.max(1),
+                rect.x - left,
+                rect.y - top,
+                (rect.w + left + right).max(1),
+                (rect.h + top + bottom).max(1),
                 SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS,
             );
             if ok == 0 {
@@ -402,10 +407,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, lparam: LPARAM) -> windows_sys
     if title.is_empty() {
         return 1;
     }
-    let mut r = RECT::default();
-    if GetWindowRect(hwnd, &mut r) == 0 {
+    let Some(r) = visible_window_rect(hwnd) else {
         return 1;
-    }
+    };
     let w = r.right - r.left;
     let h = r.bottom - r.top;
     if w < 40 || h < 20 {
@@ -568,6 +572,56 @@ fn icon_to_data_url(hicon: HICON) -> Option<String> {
     }
 }
 
+/// Returns the DWM visible frame bounds of a window (falls back to the raw rect).
+fn visible_window_rect(hwnd: HWND) -> Option<RECT> {
+    let mut raw = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut raw) } == 0 {
+        return None;
+    }
+    let mut vis = RECT::default();
+    let hr = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+            &mut vis as *mut RECT as *mut c_void,
+            size_of::<RECT>() as u32,
+        )
+    };
+    if hr == 0 && vis.right > vis.left && vis.bottom > vis.top {
+        Some(vis)
+    } else {
+        Some(raw)
+    }
+}
+
+/// Invisible border thickness between the raw window rect and its visible frame:
+/// `(left, top, right, bottom)`.
+fn frame_insets(hwnd: HWND) -> (i32, i32, i32, i32) {
+    let mut raw = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut raw) } == 0 {
+        return (0, 0, 0, 0);
+    }
+    let mut vis = RECT::default();
+    let hr = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+            &mut vis as *mut RECT as *mut c_void,
+            size_of::<RECT>() as u32,
+        )
+    };
+    if hr != 0 || vis.right <= vis.left || vis.bottom <= vis.top {
+        return (0, 0, 0, 0);
+    }
+    let clamp = |v: i32| v.clamp(0, 32);
+    (
+        clamp(vis.left - raw.left),
+        clamp(vis.top - raw.top),
+        clamp(raw.right - vis.right),
+        clamp(raw.bottom - vis.bottom),
+    )
+}
+
 unsafe extern "system" fn win_event_proc(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -585,10 +639,15 @@ unsafe extern "system" fn win_event_proc(
     if pid == GetCurrentProcessId() {
         return;
     }
-    let mut r = RECT::default();
-    if GetWindowRect(hwnd, &mut r) == 0 {
+    let Some(r) = visible_window_rect(hwnd) else {
         return;
-    }
+    };
+    let mut pt = POINT::default();
+    let cursor = if GetCursorPos(&mut pt) != 0 {
+        Some((pt.x, pt.y))
+    } else {
+        None
+    };
     let ev = DragEvent {
         window_id: format!("{:#x}", hwnd as usize),
         rect: Rect {
@@ -597,6 +656,7 @@ unsafe extern "system" fn win_event_proc(
             w: r.right - r.left,
             h: r.bottom - r.top,
         },
+        cursor,
     };
     if let Ok(guard) = drag_sink().lock() {
         if let Some(tx) = guard.as_ref() {

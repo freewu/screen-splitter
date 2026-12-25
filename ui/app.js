@@ -21,7 +21,6 @@
     version: '',
     platform: '',
     monitors: [],
-    windows: [],
     snapOnDrag: true,
     defaultLayout: null,
     permission: 'ok',
@@ -29,9 +28,6 @@
     canDragSnap: true,
     showGuides: true,
     selectedMonitor: null,
-    selectedWindow: null,
-    assignments: new Map(), // "monitorId::zoneIndex" -> window snapshot
-    query: '',
   };
 
   let toastTimer = null;
@@ -42,7 +38,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.className = 'toast'; }, 2600);
   }
-
 
   function el(tag, className, text) {
     const n = document.createElement(tag);
@@ -56,26 +51,6 @@
     return state.monitors.find((m) => m.id === state.selectedMonitor) || state.monitors[0];
   }
 
-  function assignmentKey(monitorId, zoneIndex) {
-    return monitorId + '::' + zoneIndex;
-  }
-
-  function pruneAssignments() {
-    const ids = new Set(state.windows.map((w) => w.id));
-    for (const [key, val] of state.assignments) {
-      if (!ids.has(val.id)) state.assignments.delete(key);
-    }
-    if (state.selectedWindow && !ids.has(state.selectedWindow)) {
-      state.selectedWindow = null;
-    }
-  }
-
-  function clearMonitorAssignments(monitorId) {
-    for (const key of Array.from(state.assignments.keys())) {
-      if (key.startsWith(monitorId + '::')) state.assignments.delete(key);
-    }
-  }
-
   // ---------- rendering ----------
 
   function renderAll() {
@@ -84,7 +59,6 @@
     buildTypeButtons();
     syncControls();
     renderPreview();
-    renderWindows();
   }
 
   function renderBanners() {
@@ -101,12 +75,7 @@
     } else {
       perm.classList.add('hidden');
     }
-    const snapWrap = $('snapToggleWrap');
-    if (!state.canDragSnap) {
-      snapWrap.classList.add('hidden');
-    } else {
-      snapWrap.classList.remove('hidden');
-    }
+    $('snapToggleWrap').classList.toggle('hidden', !state.canDragSnap);
   }
 
   function renderTabs() {
@@ -140,8 +109,7 @@
       b.dataset.type = type;
       b.addEventListener('click', () => {
         const m = currentMonitor();
-        if (!m) return;
-        if (m.layout.type === type) return;
+        if (!m || m.layout.type === type) return;
         m.layout.type = type;
         syncControls();
         scheduleLayout(false);
@@ -191,150 +159,13 @@
     m.zones.forEach((z) => {
       const r = z.rect;
       const zone = el('div', 'zone');
-      zone.dataset.index = String(z.index);
       zone.style.left = ((r.x - m.rect.x) / totalW) * 100 + '%';
       zone.style.top = ((r.y - m.rect.y) / totalH) * 100 + '%';
       zone.style.width = (r.w / totalW) * 100 + '%';
       zone.style.height = (r.h / totalH) * 100 + '%';
-      if (state.selectedWindow) zone.classList.add('selected-target');
-
       zone.appendChild(el('span', 'zone-index', String(z.index + 1)));
-
-      const assignment = state.assignments.get(assignmentKey(m.id, z.index));
-      if (assignment) {
-        const chip = el('div', 'zone-chip');
-        if (assignment.icon) {
-          const img = el('img');
-          img.src = assignment.icon;
-          img.alt = '';
-          chip.appendChild(img);
-        } else {
-          const fb = el('div', 'fallback', (assignment.app || '?').slice(0, 1).toUpperCase());
-          fb.style.display = 'flex';
-          fb.style.alignItems = 'center';
-          fb.style.justifyContent = 'center';
-          fb.style.background = '#1c3159';
-          fb.style.fontSize = '10px';
-          fb.style.fontWeight = '700';
-          chip.appendChild(fb);
-        }
-        const name = el('span', 'name', assignment.app || assignment.title || '窗口');
-        name.title = (assignment.app ? assignment.app + ' — ' : '') + (assignment.title || '');
-        chip.appendChild(name);
-        const clear = el('button', 'clear', '×');
-        clear.type = 'button';
-        clear.title = '清除标记（不会移动窗口）';
-        clear.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          state.assignments.delete(assignmentKey(m.id, z.index));
-          renderPreview();
-        });
-        chip.appendChild(clear);
-        zone.appendChild(chip);
-      } else {
-        zone.appendChild(el('span', 'zone-empty-label', '+'));
-      }
-
-      zone.addEventListener('dragover', (ev) => {
-        if (!ev.dataTransfer) return;
-        ev.preventDefault();
-        ev.dataTransfer.dropEffect = 'copy';
-        zone.classList.add('drag-over');
-      });
-      zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
-      zone.addEventListener('drop', (ev) => {
-        ev.preventDefault();
-        zone.classList.remove('drag-over');
-        let winId = '';
-        try { winId = ev.dataTransfer.getData('text/plain'); } catch (e) { /* ignore */ }
-        if (!winId) winId = state.selectedWindow || '';
-        if (!winId) {
-          toast('请先拖动右侧的程序到分屏区域', 'error');
-          return;
-        }
-        snapWindow(winId, z.index);
-      });
-      zone.addEventListener('click', () => {
-        if (state.selectedWindow) {
-          snapWindow(state.selectedWindow, z.index);
-        } else {
-          toast('请先选中或拖动右侧的程序');
-        }
-      });
       layer.appendChild(zone);
     });
-  }
-
-  function filteredWindows() {
-    const q = state.query.trim().toLowerCase();
-    if (!q) return state.windows;
-    return state.windows.filter((w) => {
-      return (w.app || '').toLowerCase().includes(q) || (w.title || '').toLowerCase().includes(q);
-    });
-  }
-
-  function renderWindows() {
-    const list = $('windowsList');
-    list.textContent = '';
-    const wins = filteredWindows();
-    $('windowCount').textContent = String(state.windows.length);
-    $('windowsEmpty').classList.toggle('hidden', wins.length > 0);
-    wins.forEach((w) => {
-      const card = el('div', 'win-card' + (w.id === state.selectedWindow ? ' selected' : ''));
-      card.draggable = true;
-      card.dataset.id = w.id;
-      if (w.icon) {
-        const img = el('img', 'win-icon');
-        img.src = w.icon;
-        img.alt = '';
-        card.appendChild(img);
-      } else {
-        const fb = el('div', 'win-icon fallback', (w.app || '?').slice(0, 1).toUpperCase());
-        card.appendChild(fb);
-      }
-      const meta = el('div', 'win-meta');
-      const appRow = el('div', 'win-app');
-      appRow.appendChild(el('span', '', w.app || '未知程序'));
-      if (w.minimized) appRow.appendChild(el('span', 'min-tag', '已最小化'));
-      meta.appendChild(appRow);
-      const title = el('div', 'win-title', w.title || '');
-      title.title = w.title || '';
-      meta.appendChild(title);
-      card.appendChild(meta);
-      card.appendChild(el('div', 'win-grip', '⋮⋮'));
-
-      card.addEventListener('click', () => {
-        state.selectedWindow = state.selectedWindow === w.id ? null : w.id;
-        renderWindows();
-        renderPreview();
-      });
-      card.addEventListener('dragstart', (ev) => {
-        state.selectedWindow = w.id;
-        card.classList.add('dragging');
-        try {
-          ev.dataTransfer.effectAllowed = 'copy';
-          ev.dataTransfer.setData('text/plain', w.id);
-        } catch (e) { /* ignore */ }
-        renderPreview();
-      });
-      card.addEventListener('dragend', () => {
-        card.classList.remove('dragging');
-        document.querySelectorAll('.zone.drag-over').forEach((z) => z.classList.remove('drag-over'));
-      });
-      list.appendChild(card);
-    });
-
-    let hint = '未选中程序';
-    if (state.selectedWindow) {
-      const w = state.windows.find((x) => x.id === state.selectedWindow);
-      if (w) hint = '已选中：' + (w.app || '') + ' · ' + (w.title || '') + '（点击分屏即可放置）';
-    }
-    const selectedHint = $('selectedHint');
-    selectedHint.textContent = hint;
-    selectedHint.title = hint;
-    selectedHint.style.whiteSpace = 'nowrap';
-    selectedHint.style.overflow = 'hidden';
-    selectedHint.style.textOverflow = 'ellipsis';
   }
 
   // ---------- actions ----------
@@ -359,12 +190,8 @@
       if (seq !== layoutSeq) return;
       const cur = state.monitors.find((x) => x.id === m.id);
       if (cur && res) {
-        const changed = cur.layout.type !== res.layout.type ||
-          cur.layout.count !== res.layout.count ||
-          Math.abs((cur.layout.ratio || 0) - (res.layout.ratio || 0)) > 0.0001;
         cur.layout = res.layout;
         cur.zones = res.zones;
-        if (changed) clearMonitorAssignments(cur.id);
       }
       renderTabs();
       renderPreview();
@@ -385,7 +212,6 @@
       });
       if (res.monitors) state.monitors = res.monitors;
       if (res.defaultLayout) state.defaultLayout = res.defaultLayout;
-      state.assignments.clear();
       if (!state.monitors.some((x) => x.id === state.selectedMonitor)) {
         state.selectedMonitor = state.monitors.length ? state.monitors[0].id : null;
       }
@@ -400,50 +226,12 @@
     }
   }
 
-  async function snapWindow(windowId, zoneIndex) {
-    const m = currentMonitor();
-    if (!m) return;
-    const w = state.windows.find((x) => x.id === windowId);
-    try {
-      await invoke('snap_window', { windowId, monitorId: m.id, zoneIndex });
-      if (w) {
-        state.assignments.set(assignmentKey(m.id, zoneIndex), {
-          id: w.id, app: w.app, title: w.title, icon: w.icon,
-        });
-      }
-      renderPreview();
-      toast(((w && w.app) || '窗口') + ' 已占满分屏 ' + (zoneIndex + 1), 'ok');
-    } catch (e) {
-      toast(errText(e), 'error');
-    }
-  }
-
-  async function refreshWindows(silent) {
-    try {
-      const res = await invoke('get_windows');
-      const prevPerm = state.permission;
-      state.windows = res.windows || [];
-      state.permission = res.permission || 'ok';
-      pruneAssignments();
-      renderBanners();
-      renderWindows();
-      renderPreview();
-      if (prevPerm !== 'ok' && state.permission === 'ok') {
-        void reloadState();
-      }
-      if (!silent) toast('窗口列表已刷新');
-    } catch (e) {
-      if (!silent) toast(errText(e), 'error');
-    }
-  }
-
   async function reloadState() {
     try {
       const st = await invoke('get_state');
       state.version = st.version || '';
       state.platform = st.platform || '';
       state.monitors = st.monitors || [];
-      state.windows = st.windows || [];
       state.snapOnDrag = !!st.snapOnDrag;
       state.defaultLayout = st.defaultLayout || null;
       state.permission = st.permission || 'ok';
@@ -457,7 +245,6 @@
       $('guidesToggle').checked = state.showGuides;
       $('snapToggle').disabled = !state.canDragSnap;
       $('version').textContent = state.version ? 'v' + state.version + ' · ' + state.platform : state.platform;
-      pruneAssignments();
       renderAll();
     } catch (e) {
       toast(errText(e), 'error');
@@ -485,12 +272,7 @@
     scheduleLayout(false);
   });
   $('applyAllBtn').addEventListener('click', () => { void applyAll(); });
-  $('refreshBtn').addEventListener('click', () => { void refreshWindows(false); });
-  $('refreshBtn2').addEventListener('click', () => { void refreshWindows(false); });
-  $('searchInput').addEventListener('input', (ev) => {
-    state.query = ev.target.value || '';
-    renderWindows();
-  });
+
   $('guidesToggle').addEventListener('change', async (ev) => {
     const enabled = !!ev.target.checked;
     try {
@@ -529,13 +311,11 @@
           return;
         }
         try {
-          const res = await invoke('get_windows');
-          state.windows = res.windows || [];
-          state.permission = res.permission || 'ok';
-          pruneAssignments();
+          const st = await invoke('get_state');
+          const prev = state.permission;
+          state.permission = st.permission || 'ok';
           renderBanners();
-          renderWindows();
-          if (state.permission === 'ok') {
+          if (prev !== 'ok' && state.permission === 'ok') {
             clearInterval(permPollTimer);
             permPollTimer = null;
             toast('辅助功能权限已生效', 'ok');
@@ -549,21 +329,16 @@
   });
 
   let lastRefresh = 0;
-  window.addEventListener('focus', () => {
+  function refreshOnShow() {
     const now = Date.now();
     if (now - lastRefresh > 1200) {
       lastRefresh = now;
-      void refreshWindows(true);
+      void reloadState();
     }
-  });
+  }
+  window.addEventListener('focus', refreshOnShow);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      const now = Date.now();
-      if (now - lastRefresh > 1200) {
-        lastRefresh = now;
-        void refreshWindows(true);
-      }
-    }
+    if (document.visibilityState === 'visible') refreshOnShow();
   });
 
   if (!invoke) {

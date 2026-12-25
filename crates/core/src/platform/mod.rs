@@ -7,7 +7,10 @@ pub const PERM_UNSUPPORTED: &str = "unsupported";
 #[derive(Clone, Debug)]
 pub struct DragEvent {
     pub window_id: String,
+    /// Visible frame rectangle of the window (excluding invisible DWM borders on Windows).
     pub rect: Rect,
+    /// Pointer position at drag release, if the platform provides it.
+    pub cursor: Option<(i32, i32)>,
 }
 
 pub trait Backend: Send + Sync {

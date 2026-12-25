@@ -27,18 +27,17 @@
         <span class="track"></span>
         <span class="switch-label">拖动窗口自动吸附</span>
       </label>
-      <button id="refreshBtn" class="btn ghost">刷新窗口</button>
     </div>
   </header>
 
   <div id="notice" class="banner hidden"></div>
   <div id="permission" class="banner warn hidden">
-    <span id="permissionText">需要「辅助功能」权限才能列出并移动其它应用的窗口。</span>
+    <span id="permissionText">需要「辅助功能」权限才能移动其它应用的窗口，请先授权。</span>
     <button id="grantBtn" class="btn small">去授权</button>
   </div>
 
-  <main class="layout">
-    <section class="panel preview-panel">
+  <main class="layout single">
+    <section class="panel">
       <div class="panel-head">
         <h2>屏幕分屏</h2>
         <span id="version" class="muted"></span>
@@ -75,24 +74,8 @@
       </div>
 
       <p class="hint" id="previewHint">
-        将右侧运行中的程序<strong>拖动</strong>到任意分屏即可占满该区域；也可以先单击选中程序，再点击分屏。
+        在桌面上拖动任意窗口到分屏区域松手，即可自动<strong>吸附并占满</strong>该区域；分屏区域会以虚线显示在屏幕上。
       </p>
-    </section>
-
-    <section class="panel windows-panel">
-      <div class="panel-head">
-        <h2>运行中的程序</h2>
-        <span id="windowCount" class="badge">0</span>
-      </div>
-      <div class="search-row">
-        <input type="search" id="searchInput" placeholder="搜索程序或窗口标题…" autocomplete="off">
-        <button id="refreshBtn2" class="btn ghost small">刷新</button>
-      </div>
-      <div id="windowsList" class="windows-list"></div>
-      <div id="windowsEmpty" class="empty hidden">没有可拖动的窗口</div>
-      <div class="panel-foot">
-        <span id="selectedHint" class="muted">未选中程序</span>
-      </div>
     </section>
   </main>
 

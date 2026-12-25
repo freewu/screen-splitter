@@ -55,6 +55,10 @@ struct RawDrag {
     y: i32,
     w: i32,
     h: i32,
+    #[serde(default)]
+    cx: Option<i32>,
+    #[serde(default)]
+    cy: Option<i32>,
 }
 
 fn rect_from(a: [i32; 4]) -> Rect {
@@ -204,6 +208,7 @@ pub unsafe extern "C" fn ss_darwin_drag_event(payload: *mut c_char) {
             w: raw.w,
             h: raw.h,
         },
+        cursor: raw.cx.zip(raw.cy),
     };
     if let Ok(guard) = drag_sink().lock() {
         if let Some(tx) = guard.as_ref() {

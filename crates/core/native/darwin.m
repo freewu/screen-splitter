@@ -413,6 +413,8 @@ static void handleMouseUp(NSEvent *event) {
         @"y": @((int)lround(cur.origin.y)),
         @"w": @((int)lround(cur.size.width)),
         @"h": @((int)lround(cur.size.height)),
+        @"cx": @((int)lround(pt.x)),
+        @"cy": @((int)lround(pt.y)),
     };
     char *json = nsObjectToJSON(payload);
     if (json) ss_darwin_drag_event(json);

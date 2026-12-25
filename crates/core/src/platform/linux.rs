@@ -549,6 +549,7 @@ impl X11State {
                     out = Some(DragEvent {
                         window_id: format!("{:x}", p.win),
                         rect: cur,
+                        cursor: Some((x, y)),
                     });
                 }
             }

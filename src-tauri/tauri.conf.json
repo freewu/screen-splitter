@@ -13,9 +13,9 @@
       {
         "label": "main",
         "title": "分屏助手 · Screen Splitter",
-        "width": 1160,
-        "height": 780,
-        "minWidth": 940,
+        "width": 780,
+        "height": 820,
+        "minWidth": 620,
         "minHeight": 620,
         "resizable": true,
         "center": true,
