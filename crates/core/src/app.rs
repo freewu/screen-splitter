@@ -64,6 +64,7 @@ impl AppCore {
             permission: self.backend.permission().to_string(),
             notice: self.backend.notice(),
             can_drag_snap: self.backend.can_drag_snap(),
+            show_guides: cfg.show_guides,
         };
         match self.build_monitors(&cfg) {
             Ok(ms) => st.monitors = ms,
@@ -133,6 +134,23 @@ impl AppCore {
             c.snap_on_drag = enabled;
             Ok(())
         })
+    }
+
+    pub fn show_guides(&self) -> bool {
+        self.cfg.snapshot().show_guides
+    }
+
+    pub fn set_show_guides(&self, enabled: bool) -> Result<(), String> {
+        self.cfg.update(|c| {
+            c.show_guides = enabled;
+            Ok(())
+        })
+    }
+
+    /// Current monitors with their resolved layout and zones (no window enumeration).
+    pub fn monitor_states(&self) -> Result<Vec<MonitorState>, String> {
+        let cfg = self.cfg.snapshot();
+        self.build_monitors(&cfg)
     }
 
     pub fn request_permission(&self) {
@@ -367,6 +385,27 @@ mod tests {
             },
         });
         assert_eq!(snaps.lock().unwrap().len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn guides_toggle_persists_and_reports_state() {
+        let (store, dir) = temp_store("guides");
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: Arc::new(Mutex::new(Vec::new())),
+            }),
+        );
+        assert!(app.show_guides());
+        assert!(app.state().show_guides);
+
+        app.set_show_guides(false).unwrap();
+        assert!(!app.show_guides());
+        assert!(!app.state().show_guides);
+
+        let reloaded = ConfigStore::load(dir.join("config.json"));
+        assert!(!reloaded.snapshot().show_guides);
         let _ = fs::remove_dir_all(&dir);
     }
 }

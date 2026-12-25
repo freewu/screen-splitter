@@ -22,6 +22,9 @@ pub struct Config {
     pub monitors: BTreeMap<String, Layout>,
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub hide_hint: bool,
+    /// Draw the current split zones as dashed outlines directly on the screen.
+    #[serde(default = "default_true")]
+    pub show_guides: bool,
 }
 
 fn bool_is_false(v: &bool) -> bool {
@@ -40,6 +43,7 @@ impl Default for Config {
             default_layout: layout::default_layout(),
             monitors: BTreeMap::new(),
             hide_hint: false,
+            show_guides: true,
         }
     }
 }
@@ -144,6 +148,7 @@ mod tests {
         let path = dir.join("config.json");
         let store = ConfigStore::load(path.clone());
         assert!(store.snapshot().snap_on_drag);
+        assert!(store.snapshot().show_guides);
         assert_eq!(store.snapshot().default_layout.count, 4);
 
         store

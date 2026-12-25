@@ -1,16 +1,20 @@
+mod guides;
+
 use std::sync::Arc;
 
 use screen_splitter_core::app::AppCore;
 use screen_splitter_core::config::{default_path, ConfigStore};
 use screen_splitter_core::model::{ApplyAllResponse, Layout, MonitorState, State, WindowsResponse};
 use screen_splitter_core::platform::create_backend;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State as TauriState, WindowEvent};
 
 #[tauri::command]
-fn get_state(core: TauriState<'_, Arc<AppCore>>) -> State {
-    core.state()
+fn get_state(app: AppHandle, core: TauriState<'_, Arc<AppCore>>) -> State {
+    let st = core.state();
+    guides::sync(&app, &core);
+    st
 }
 
 #[tauri::command]
@@ -20,19 +24,25 @@ fn get_windows(core: TauriState<'_, Arc<AppCore>>) -> WindowsResponse {
 
 #[tauri::command]
 fn set_layout(
+    app: AppHandle,
     core: TauriState<'_, Arc<AppCore>>,
     monitor_id: String,
     layout: Layout,
 ) -> Result<MonitorState, String> {
-    core.set_layout(&monitor_id, layout)
+    let res = core.set_layout(&monitor_id, layout)?;
+    guides::sync(&app, &core);
+    Ok(res)
 }
 
 #[tauri::command]
 fn apply_all(
+    app: AppHandle,
     core: TauriState<'_, Arc<AppCore>>,
     layout: Layout,
 ) -> Result<ApplyAllResponse, String> {
-    core.apply_all(layout)
+    let res = core.apply_all(layout)?;
+    guides::sync(&app, &core);
+    Ok(res)
 }
 
 #[tauri::command]
@@ -51,8 +61,36 @@ fn set_snap_on_drag(core: TauriState<'_, Arc<AppCore>>, enabled: bool) -> Result
 }
 
 #[tauri::command]
+fn set_show_guides(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    enabled: bool,
+) -> Result<(), String> {
+    core.set_show_guides(enabled)?;
+    set_guides_checked(&app, enabled);
+    guides::sync(&app, &core);
+    Ok(())
+}
+
+#[tauri::command]
+fn guides_payload(core: TauriState<'_, Arc<AppCore>>) -> guides::GuidePayload {
+    let monitors = core.monitor_states().unwrap_or_default();
+    guides::payload_for(&monitors, core.show_guides())
+}
+
+#[tauri::command]
 fn request_permission(core: TauriState<'_, Arc<AppCore>>) {
     core.request_permission();
+}
+
+fn set_guides_checked(app: &AppHandle, checked: bool) {
+    if let Some(menu) = app.menu() {
+        if let Some(item) = menu.get("guides") {
+            if let Some(check) = item.as_check_menuitem() {
+                let _ = check.set_checked(checked);
+            }
+        }
+    }
 }
 
 fn show_main(app: &AppHandle) {
@@ -74,17 +112,35 @@ pub fn run() {
                 create_backend(),
             ));
             let _ = core.start_drag_watch();
+            let show_guides = core.show_guides();
+            guides::sync(app.handle(), &core);
             app.manage(core);
 
             let open_item = MenuItem::with_id(app, "open", "打开设置面板", true, None::<&str>)?;
+            let guides_item = CheckMenuItem::with_id(
+                app,
+                "guides",
+                "在屏幕上显示分屏虚线",
+                true,
+                show_guides,
+                None::<&str>,
+            )?;
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&open_item, &guides_item, &quit_item])?;
 
             let mut builder = TrayIconBuilder::with_id("main-tray")
                 .tooltip("分屏助手 · Screen Splitter")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main(app),
+                    "guides" => {
+                        let core = app.state::<Arc<AppCore>>();
+                        let next = !core.show_guides();
+                        if core.set_show_guides(next).is_ok() {
+                            set_guides_checked(app, next);
+                            guides::sync(app, &core);
+                        }
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -109,6 +165,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -121,6 +180,8 @@ pub fn run() {
             apply_all,
             snap_window,
             set_snap_on_drag,
+            set_show_guides,
+            guides_payload,
             request_permission
         ])
         .run(tauri::generate_context!())

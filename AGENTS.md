@@ -117,5 +117,6 @@ just icons      # 重新生成图标（Python + Pillow）
   - 前端资源必须内嵌（`ui/` 静态文件），不引入外部网络资源；
   - `src-tauri/capabilities/default.json` 只授予主窗口必要的最小权限。
 - **平台限制**：Linux Wayland 下无法移动其它应用窗口，后端需保持降级提示；macOS 需辅助功能权限，权限缺失时返回 `needs-accessibility` 并引导授权。
-- **Windows 环境**：`just` 使用 Git Bash 的 `sh` 执行脚本（配方为 POSIX sh 语法）；`just lint` 使用 `cargo fmt --check` 与 `clippy`；在 MSYS/Git Bash 中直接从终端前台启动 GUI 程序可能因 WebView2 初始化而崩溃，验证 UI 请在 PowerShell/资源管理器等原生环境启动（`just dev` 建议配合 PowerShell 或 `cargo run`）。
+- **Windows 环境**：`just` 使用 Git Bash 的 `sh` 执行脚本（配方为 POSIX sh 语法）；`just lint` 使用 `cargo fmt --check` 与 `clippy`。
+- **Windows 原生内存安全**：Win32 互操作中不要在被释放的句柄上继续读内存（如 `CreateDIBSection` 的 `bits` 必须先拷贝再 `DeleteObject`），窗口类/窗口自带图标不得 `DestroyIcon`。
 - **不要**修改或删除 `LICENSE` 中的版权信息。

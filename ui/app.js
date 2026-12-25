@@ -27,6 +27,7 @@
     permission: 'ok',
     notice: '',
     canDragSnap: true,
+    showGuides: true,
     selectedMonitor: null,
     selectedWindow: null,
     assignments: new Map(), // "monitorId::zoneIndex" -> window snapshot
@@ -448,10 +449,12 @@
       state.permission = st.permission || 'ok';
       state.notice = st.notice || '';
       state.canDragSnap = st.canDragSnap !== false;
+      state.showGuides = st.showGuides !== false;
       if (!state.monitors.some((m) => m.id === state.selectedMonitor)) {
         state.selectedMonitor = state.monitors.length ? state.monitors[0].id : null;
       }
       $('snapToggle').checked = state.snapOnDrag;
+      $('guidesToggle').checked = state.showGuides;
       $('snapToggle').disabled = !state.canDragSnap;
       $('version').textContent = state.version ? 'v' + state.version + ' · ' + state.platform : state.platform;
       pruneAssignments();
@@ -487,6 +490,17 @@
   $('searchInput').addEventListener('input', (ev) => {
     state.query = ev.target.value || '';
     renderWindows();
+  });
+  $('guidesToggle').addEventListener('change', async (ev) => {
+    const enabled = !!ev.target.checked;
+    try {
+      await invoke('set_show_guides', { enabled });
+      state.showGuides = enabled;
+      toast(enabled ? '已在屏幕上显示分屏虚线' : '已隐藏屏幕分屏虚线', 'ok');
+    } catch (e) {
+      ev.target.checked = !enabled;
+      toast(errText(e), 'error');
+    }
   });
   $('snapToggle').addEventListener('change', async (ev) => {
     const enabled = !!ev.target.checked;

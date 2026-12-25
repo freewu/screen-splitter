@@ -95,6 +95,7 @@ pub struct State {
     pub permission: String,
     pub notice: String,
     pub can_drag_snap: bool,
+    pub show_guides: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
