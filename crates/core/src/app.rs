@@ -6,10 +6,13 @@ use crate::model::{ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State,
 use crate::platform::{Backend, DragEvent, PERM_OK};
 use crate::VERSION;
 
+type GuideHook = Box<dyn Fn(&str, usize) + Send + Sync>;
+
 pub struct AppCore {
     cfg: ConfigStore,
     backend: Box<dyn Backend>,
     snap_lock: Mutex<()>,
+    guide_hook: Mutex<Option<GuideHook>>,
 }
 
 impl AppCore {
@@ -18,6 +21,7 @@ impl AppCore {
             cfg: store,
             backend,
             snap_lock: Mutex::new(()),
+            guide_hook: Mutex::new(None),
         }
     }
 
@@ -157,6 +161,52 @@ impl AppCore {
         self.backend.request_permission();
     }
 
+    /// Register a callback invoked whenever a window snaps into a zone.
+    /// Receives `(monitor_id, zone_index)` with a 0-based zone index.
+    pub fn set_guide_hook(&self, hook: impl Fn(&str, usize) + Send + Sync + 'static) {
+        *self.guide_hook.lock().unwrap() = Some(Box::new(hook));
+    }
+
+    fn notify_snap(&self, monitor_id: &str, zone_index: usize) {
+        if let Some(hook) = self.guide_hook.lock().unwrap().as_ref() {
+            hook(monitor_id, zone_index);
+        }
+    }
+
+    fn animate_snap(&self, window_id: &str, from: Rect, to: Rect) -> Result<(), String> {
+        if nearly_equal(from, to, 3) {
+            return self.backend.snap(window_id, to);
+        }
+        const STEPS: u32 = 12;
+        const FRAME_MS: u64 = 14;
+        let mut last_err = None;
+        for step in 1..=STEPS {
+            let t = step as f64 / STEPS as f64;
+            // ease-out cubic
+            let e = 1.0 - (1.0 - t).powi(3);
+            let lerp = |a: i32, b: i32| (a as f64 + (b as f64 - a as f64) * e).round() as i32;
+            let frame = Rect {
+                x: lerp(from.x, to.x),
+                y: lerp(from.y, to.y),
+                w: lerp(from.w, to.w).max(1),
+                h: lerp(from.h, to.h).max(1),
+            };
+            if let Err(e) = self.backend.snap(window_id, frame) {
+                last_err = Some(e);
+                break;
+            }
+            if step < STEPS {
+                std::thread::sleep(std::time::Duration::from_millis(FRAME_MS));
+            }
+        }
+        if let Some(e) = last_err {
+            // Ensure the window still lands on the final target if a frame failed.
+            self.backend.snap(window_id, to).map_err(|_| e)
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn snap_window(
         &self,
         window_id: &str,
@@ -178,7 +228,18 @@ impl AppCore {
         let zone = zones
             .get(zone_index)
             .ok_or_else(|| format!("分屏序号超出范围: {zone_index}"))?;
-        self.backend.snap(window_id, zone.rect)
+        let from = self
+            .backend
+            .windows()
+            .ok()
+            .and_then(|ws| ws.into_iter().find(|w| w.id == window_id))
+            .map(|w| w.rect);
+        match from {
+            Some(rect) => self.animate_snap(window_id, rect, zone.rect)?,
+            None => self.backend.snap(window_id, zone.rect)?,
+        }
+        self.notify_snap(monitor_id, zone_index);
+        Ok(())
     }
 
     pub fn handle_drag(&self, ev: DragEvent) {
@@ -205,7 +266,9 @@ impl AppCore {
             if nearly_equal(ev.rect, target, 3) {
                 return;
             }
-            let _ = self.backend.snap(&ev.window_id, target);
+            if self.animate_snap(&ev.window_id, ev.rect, target).is_ok() {
+                self.notify_snap(&m.id, zi);
+            }
             return;
         }
     }
@@ -351,6 +414,14 @@ mod tests {
                 snaps: snaps.clone(),
             }),
         );
+        let flashes: Arc<Mutex<Vec<(String, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+        let flash_sink = flashes.clone();
+        app.set_guide_hook(move |monitor_id, zone_index| {
+            flash_sink
+                .lock()
+                .unwrap()
+                .push((monitor_id.to_string(), zone_index));
+        });
         app.handle_drag(DragEvent {
             window_id: "w1".into(),
             rect: Rect {
@@ -360,12 +431,14 @@ mod tests {
                 h: 100,
             },
         });
+        let first_len;
         {
             let log = snaps.lock().unwrap();
-            assert_eq!(log.len(), 1);
+            first_len = log.len();
+            assert!(first_len > 0);
             // grid/4 on 1000x500 is four columns; center x=950 -> last zone.
             assert_eq!(
-                log[0].1,
+                log.last().unwrap().1,
                 Rect {
                     x: 750,
                     y: 0,
@@ -374,6 +447,7 @@ mod tests {
                 }
             );
         }
+        assert_eq!(*flashes.lock().unwrap(), vec![("m1".to_string(), 3)]);
         app.set_snap_on_drag(false).unwrap();
         app.handle_drag(DragEvent {
             window_id: "w2".into(),
@@ -384,7 +458,7 @@ mod tests {
                 h: 100,
             },
         });
-        assert_eq!(snaps.lock().unwrap().len(), 1);
+        assert_eq!(snaps.lock().unwrap().len(), first_len);
         let _ = fs::remove_dir_all(&dir);
     }
 

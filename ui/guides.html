@@ -26,6 +26,27 @@
       border-radius: 8px;
       background: rgba(59, 130, 246, 0.05);
       filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75));
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+    .zone.snap {
+      animation: snap-pulse 460ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes snap-pulse {
+      0% {
+        border-color: rgba(59, 130, 246, 0.95);
+        background: rgba(59, 130, 246, 0.05);
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+      }
+      30% {
+        border-color: rgba(34, 211, 238, 1);
+        background: rgba(34, 211, 238, 0.22);
+        box-shadow: 0 0 26px 5px rgba(34, 211, 238, 0.55), inset 0 0 22px rgba(34, 211, 238, 0.25);
+      }
+      100% {
+        border-color: rgba(59, 130, 246, 0.95);
+        background: rgba(59, 130, 246, 0.05);
+        box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+      }
     }
     .zone-num {
       position: absolute;
@@ -55,15 +76,18 @@
       const current = tauri && tauri.window ? tauri.window.getCurrentWindow() : null;
       const label = current ? current.label : '';
       const layer = document.getElementById('zones');
+      let latest = null;
 
       function render(payload) {
+        latest = payload || null;
         layer.textContent = '';
-        if (!payload || !label) return;
-        const entry = payload[label];
+        if (!latest || !label) return;
+        const entry = latest[label];
         if (!entry || !entry.zones) return;
         for (const z of entry.zones) {
           const box = document.createElement('div');
           box.className = 'zone';
+          box.dataset.i = String(z.i);
           box.style.left = z.l + '%';
           box.style.top = z.t + '%';
           box.style.width = z.w + '%';
@@ -76,11 +100,23 @@
         }
       }
 
+      function flash(payload) {
+        if (!latest || !label || !payload) return;
+        const entry = latest[label];
+        if (!entry || payload.monitor !== entry.monitor) return;
+        const el = layer.querySelector('.zone[data-i="' + (payload.zone + 1) + '"]');
+        if (!el) return;
+        el.classList.remove('snap');
+        void el.offsetWidth;
+        el.classList.add('snap');
+      }
+
       if (!invoke || !label) return;
 
       invoke('guides_payload').then(render).catch(() => {});
       if (tauri.event && typeof tauri.event.listen === 'function') {
         tauri.event.listen('guides:update', (ev) => render(ev && ev.payload));
+        tauri.event.listen('guides:flash', (ev) => flash(ev && ev.payload));
       }
     })();
   </script>

@@ -8,7 +8,7 @@ use screen_splitter_core::model::{ApplyAllResponse, Layout, MonitorState, State,
 use screen_splitter_core::platform::create_backend;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State as TauriState, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State as TauriState, WindowEvent};
 
 #[tauri::command]
 fn get_state(app: AppHandle, core: TauriState<'_, Arc<AppCore>>) -> State {
@@ -112,6 +112,16 @@ pub fn run() {
                 create_backend(),
             ));
             let _ = core.start_drag_watch();
+            let flash_handle = app.handle().clone();
+            core.set_guide_hook(move |monitor, zone| {
+                let _ = flash_handle.emit(
+                    guides::FLASH_EVENT,
+                    guides::GuideFlash {
+                        monitor: monitor.to_string(),
+                        zone,
+                    },
+                );
+            });
             let show_guides = core.show_guides();
             guides::sync(app.handle(), &core);
             app.manage(core);

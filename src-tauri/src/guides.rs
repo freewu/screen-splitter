@@ -15,6 +15,7 @@ use tauri::{
 };
 
 pub const UPDATE_EVENT: &str = "guides:update";
+pub const FLASH_EVENT: &str = "guides:flash";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct GuideZone {
@@ -29,7 +30,16 @@ pub struct GuideZone {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct GuideMonitor {
+    pub monitor: String,
     pub zones: Vec<GuideZone>,
+}
+
+/// Emitted when a window snaps into a zone, so the overlay can pulse it.
+#[derive(Clone, Debug, Serialize)]
+pub struct GuideFlash {
+    pub monitor: String,
+    /// 0-based zone index.
+    pub zone: usize,
 }
 
 /// Payload keyed by overlay window label (`guide-0`, `guide-1`, ...).
@@ -47,7 +57,10 @@ fn pct(value: i32, base: i32) -> f64 {
 pub fn payload_for(monitors: &[MonitorState], show: bool) -> GuidePayload {
     let mut payload = BTreeMap::new();
     for (index, m) in monitors.iter().enumerate() {
-        let mut entry = GuideMonitor::default();
+        let mut entry = GuideMonitor {
+            monitor: m.monitor.id.clone(),
+            zones: Vec::new(),
+        };
         if show {
             entry.zones = m
                 .zones
