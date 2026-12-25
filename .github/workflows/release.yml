@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows standalone executables (zip packages)
+          - os: windows-latest
+            goos: windows
+            goarch: amd64
+            archive: zip
+          - os: windows-latest
+            goos: windows
+            goarch: arm64
+            archive: zip
+          # Linux standalone executables (tar.gz packages)
+          - os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            archive: tar.gz
+          - os: ubuntu-latest
+            goos: linux
+            goarch: arm64
+            archive: tar.gz
+          # macOS standalone executables (Cocoa/Objective-C requires macOS runners)
+          - os: macos-13
+            goos: darwin
+            goarch: amd64
+            archive: tar.gz
+          - os: macos-latest
+            goos: darwin
+            goarch: arm64
+            archive: tar.gz
+          # NOTE: iOS and Android packaging require a dedicated mobile project.
+          # This desktop tray app uses Win32/X11/Cocoa desktop APIs and cannot be
+          # compiled for iOS/Android. Add `ios` and `android` matrix entries and
+          # packaging steps here once the mobile project exists.
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: extractions/setup-just@v2
+
+      - name: Build standalone binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          just VERSION="$version" build-target "${{ matrix.goos }}" "${{ matrix.goarch }}"
+
+      - name: Package artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${VERSION}"
+          ext=""
+          if [ "${{ matrix.goos }}" = "windows" ]; then ext=".exe"; fi
+          bin="dist/screen-splitter-${{ matrix.goos }}-${{ matrix.goarch }}${ext}"
+          cp README.md LICENSE dist/
+          name="screen-splitter-${tag}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            (cd dist && 7z a "${name}.zip" "$(basename "$bin")" README.md LICENSE >/dev/null)
+          else
+            (cd dist && tar -czf "${name}.tar.gz" "$(basename "$bin")" README.md LICENSE)
+          fi
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-splitter-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Upload assets to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="${VERSION}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "$tag" --target "${GITHUB_SHA}" --generate-notes
+          fi
+          gh release upload "$tag" release-assets/* --clobber
+          gh release view "$tag" --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
