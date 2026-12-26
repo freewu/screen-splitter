@@ -64,6 +64,7 @@ just bundle         # 使用 Tauri CLI 打包安装包（.msi/.dmg/.deb/.AppImag
 just clean          # 清理 dist/
 just distclean      # 清理 dist/ 与 cargo target/
 just icons          # 重新生成应用/托盘图标（需要 Python + Pillow）
+just website        # 本地预览 docs/ 项目官网（默认 http://127.0.0.1:4173）
 just VERSION=1.2.3 release        # 指定写入二进制的版本号
 ```
 
@@ -72,6 +73,14 @@ just VERSION=1.2.3 release        # 指定写入二进制的版本号
 - `just release` 会先清理 `dist/`，再为当前系统/架构生成独立可执行文件，例如 Windows amd64 下输出 `dist/screen-splitter-windows-amd64.exe`；版本号通过 `SCREEN_SPLITTER_VERSION` 在编译期注入。
 - `just bundle` 调用 Tauri CLI 生成安装包；发布工作流上传的是独立可执行文件的 zip / tar.gz 包。
 - macOS 拖窗/移动窗口依赖 Objective-C 桥接（`crates/core/native/darwin.m`，通过 `build.rs` 用 `cc` 编译，需要 Xcode 命令行工具）。
+
+项目官网位于 `docs/`，是零依赖的静态站点（支持简 / 繁 / 英 / 日 / 西五种语言与深浅主题），可直接作为 GitHub Pages 站点发布；本地预览：
+
+```sh
+just website              # 启动本地预览并打开浏览器（http://127.0.0.1:4173）
+just website 8080         # 指定端口
+NO_BROWSER=1 just website # 仅启动服务，不自动打开浏览器
+```
 
 图标已内置于 `src-tauri/icons/` 与 `ui/favicon.png`；如需重新生成：
 

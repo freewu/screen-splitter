@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>分屏助手 · Screen Splitter — 拖到哪，窗口就铺满哪</title>
+  <meta name="description" content="分屏助手（Screen Splitter）是一款轻量的跨平台桌面分屏工具：拖动窗口到分屏区域松手，窗口自动铺满该区域。支持 Windows / Linux / macOS，Rust + Tauri v2 构建。">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      const p = JSON.parse(localStorage.getItem('screenSplitterDocs') || 'null') || {};
+      const systemLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.dataset.theme = p.theme === 'light' || p.theme === 'dark'
+        ? p.theme
+        : (systemLight ? 'light' : 'dark');
+    } catch (_) { /* keep default dark */ }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skipLink">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Screen Splitter">
+        <img src="favicon.png" alt="" width="34" height="34">
+        <span class="brand-text">
+          <b data-i18n="brandName">分屏助手</b>
+          <small data-i18n="brandSub">Screen Splitter</small>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="主导航" data-i18n-aria-label="navLabel">
+        <a href="#features" data-i18n="navFeatures">特性</a>
+        <a href="#usage" data-i18n="navUsage">使用方式</a>
+        <a href="#platforms" data-i18n="navPlatforms">平台支持</a>
+        <a href="#build" data-i18n="navBuild">获取与构建</a>
+        <a class="nav-repo" href="https://github.com/freewu/screen-splitter" target="_blank" rel="noopener" data-i18n="navRepo">GitHub</a>
+      </nav>
+
+      <div class="header-tools">
+        <select id="languageSelect" class="select" aria-label="界面语言" data-i18n-aria-label="languageLabel">
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="es">Español</option>
+        </select>
+        <button type="button" id="themeToggle" class="icon-btn" aria-label="切换到浅色" title="切换到浅色">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow" data-i18n="heroBadge">Rust + Tauri v2 · 原生桌面应用</span>
+          <h1 data-i18n-html="heroTitleHtml">拖到哪，<br><em>窗口就铺满哪。</em></h1>
+          <p class="lead" data-i18n="heroLead">分屏助手是一款轻量的跨平台桌面分屏工具：把正在运行的窗口拖到任意分屏区域，松手即自动铺满该区域，无需快捷键，也无需在面板里挑选程序。</p>
+          <div class="hero-actions">
+            <a class="btn primary" href="#build" data-i18n="ctaBuild">查看构建方式</a>
+            <a class="btn ghost" href="https://github.com/freewu/screen-splitter" target="_blank" rel="noopener" data-i18n="ctaRepo">GitHub 仓库</a>
+          </div>
+          <div class="stats">
+            <div><strong>2–16</strong><span data-i18n="statZones">可调分屏数量</span></div>
+            <div><strong>7</strong><span data-i18n="statLayouts">种分屏布局</span></div>
+            <div><strong>5</strong><span data-i18n="statLangs">种界面语言</span></div>
+            <div><strong>1</strong><span data-i18n="statSize">个原生可执行文件</span></div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="glow" aria-hidden="true"></div>
+          <div class="app-window" role="img" aria-label="设置面板示意：三分屏、网格布局与实时预览" data-i18n-aria-label="mockAria">
+            <div class="app-top">
+              <span class="app-brand"><img src="favicon.png" alt="" width="20" height="20"><b data-i18n="mockApp">分屏助手</b></span>
+              <span class="app-pill"><i></i><span data-i18n="mockPrimary">主屏</span></span>
+            </div>
+            <div class="app-tabs">
+              <span class="app-tab active" data-i18n="mockScreen1">屏幕 1 · 主屏</span>
+              <span class="app-tab" data-i18n="mockScreen2">屏幕 2 · 2560×1440</span>
+            </div>
+            <div class="app-body">
+              <div class="app-side">
+                <div class="mock-label" data-i18n="mockLayout">分屏方式</div>
+                <div class="mock-seg">
+                  <span class="active" data-i18n="mockGrid">网格</span>
+                  <span data-i18n="mockCols">纵向列</span>
+                  <span data-i18n="mockRows">横向行</span>
+                </div>
+                <div class="mock-row"><span data-i18n="mockCount">分屏数量</span><b>4</b></div>
+                <div class="mock-slider"><i></i></div>
+                <div class="mock-row"><span data-i18n="mockRatio">主区域比例</span><b>60%</b></div>
+                <div class="mock-slider"><i style="width:60%"></i></div>
+                <div class="mock-row"><span data-i18n="mockColor">虚线颜色</span><span class="mock-color"><i></i>#3B82F6</span></div>
+                <div class="mock-toggle-row"><span class="mock-switch"></span><span data-i18n="mockEnable">开启分屏</span></div>
+                <div class="mock-toggle-row"><span class="mock-switch"></span><span data-i18n="mockGuides">显示虚线</span></div>
+                <div class="mock-btn" data-i18n="mockApply">应用到全部屏幕</div>
+              </div>
+              <div class="app-preview">
+                <div class="preview-head">
+                  <span data-i18n="mockPreview">实时预览</span>
+                  <small>2560×1440</small>
+                </div>
+                <div class="mock-zones">
+                  <div class="mock-zone"><span>1</span></div>
+                  <div class="mock-zone snapped"><span>2</span><div class="mock-win"><span class="mock-win-dots"><i></i><i></i><i></i></span></div></div>
+                  <div class="mock-zone"><span>3</span></div>
+                  <div class="mock-zone"><span>4</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow" data-i18n="featuresEyebrow">核心特性</span>
+          <h2 data-i18n="featuresTitle">为桌面分屏而生</h2>
+          <p data-i18n="featuresLead">原生、轻量、直观：把窗口拖到想放的位置，剩下的交给分屏助手。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v10.5A2.5 2.5 0 0 0 7.5 17H12"/><path d="M12 17l3-3M12 17l3 3"/><rect x="14" y="4" width="6" height="6" rx="1.5"/></svg></span>
+            <h3 data-i18n="f1Title">拖动即吸附</h3>
+            <p data-i18n="f1Desc">在桌面直接拖动任意窗口，松手后自动吸附到鼠标指针所在的分屏区域，大窗口超出屏幕也能准确判断。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/></svg></span>
+            <h3 data-i18n="f2Title">7 种分屏布局</h3>
+            <p data-i18n="f2Desc">网格、纵向列、横向行、主左、主右、主上、主下，2–16 块可调，主区域比例 20%–80% 自由设置。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="4 3"/><path d="M12 4v16M3 12h18" stroke-dasharray="4 3"/></svg></span>
+            <h3 data-i18n="f3Title">透明虚线辅助线</h3>
+            <p data-i18n="f3Desc">每块屏幕都有独立的透明置顶覆盖层，用虚线标出分屏区域，鼠标点击完全穿透，不打断任何操作。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="9" height="6.5" rx="1.5"/><rect x="12.5" y="4" width="9" height="6.5" rx="1.5"/><rect x="2.5" y="13.5" width="19" height="6.5" rx="1.5"/></svg></span>
+            <h3 data-i18n="f4Title">按屏幕独立配置</h3>
+            <p data-i18n="f4Desc">顶部屏幕标签快速切换，每块屏幕独立保存分屏方式、数量、比例、开关状态，默认仅主屏开启分屏。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2.2-.8 2.2-1.8 0-.8-.4-1.3-.8-1.9-.3-.5-.5-1-.3-1.7.3-.9 1.2-1.1 2.2-1.1h1.8c2 0 3.4-1.4 3.4-3.4C20.5 6.6 16.7 3.5 12 3.5Z"/><circle cx="7.6" cy="10" r="1"/><circle cx="10.6" cy="6.9" r="1"/><circle cx="15" cy="7.4" r="1"/></svg></span>
+            <h3 data-i18n="f5Title">按屏幕设置虚线颜色</h3>
+            <p data-i18n="f5Desc">每块屏幕都可以单独选择虚线颜色，预览与桌面覆盖层实时同步，屏幕标签上的色点一眼区分。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg></span>
+            <h3 data-i18n="f6Title">五种语言与深浅主题</h3>
+            <p data-i18n="f6Desc">支持简体中文、繁體中文、English、日本語、Español，内置深色 / 浅色主题，一键切换并持久保存。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/></svg></span>
+            <h3 data-i18n="f7Title">精确铺满，无缝隙</h3>
+            <p data-i18n="f7Desc">Windows 下结合 DWM 可见边框补偿，吸附后窗口可见区域与分屏区域完全贴合，并带有平滑滑入动效。</p>
+          </article>
+          <article class="card">
+            <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6M12 16v4"/><path d="M8 9h3M8 12h6"/></svg></span>
+            <h3 data-i18n="f8Title">托盘常驻，极低占用</h3>
+            <p data-i18n="f8Desc">常驻系统托盘，关闭面板只隐藏不退出；单一原生可执行文件，无需 Electron，也没有后台服务进程。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="usage">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow" data-i18n="stepsEyebrow">使用方式</span>
+          <h2 data-i18n="stepsTitle">三步完成窗口分屏</h2>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num">01</span>
+            <h3 data-i18n="step1Title">打开设置面板</h3>
+            <p data-i18n="step1Desc">启动后在托盘常驻，点击托盘图标或菜单即可打开设置面板；首次启动会自动弹出。</p>
+          </li>
+          <li class="step">
+            <span class="step-num">02</span>
+            <h3 data-i18n="step2Title">选择屏幕与布局</h3>
+            <p data-i18n="step2Desc">在顶部选择屏幕，设置分屏方式、数量与比例，也可以单独设置该屏幕的虚线颜色与开关。</p>
+          </li>
+          <li class="step">
+            <span class="step-num">03</span>
+            <h3 data-i18n="step3Title">拖动窗口松手</h3>
+            <p data-i18n="step3Desc">在桌面上把任意窗口拖到目标分屏区域松手，窗口会平滑吸附并铺满该区域。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="platforms">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow" data-i18n="platformsEyebrow">平台支持</span>
+          <h2 data-i18n="platformsTitle">跨平台原生体验</h2>
+          <p data-i18n="platformsLead">同一套核心逻辑，针对每个桌面系统提供原生窗口管理能力。</p>
+        </div>
+        <div class="platform-grid">
+          <article class="platform-card">
+            <div class="platform-top">
+              <span class="platform-icon win" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></span>
+              <h3>Windows 10 / 11</h3>
+              <span class="badge ok" data-i18n="platformWinBadge">完整支持</span>
+            </div>
+            <p data-i18n="platformWinDesc">Win32 原生窗口移动 + DWM 可见边框补偿，无需额外权限，高 DPI 感知，拖动结束事件精确检测。</p>
+            <ul class="platform-tags"><li>Win32</li><li>DWM</li><li>High DPI</li></ul>
+          </article>
+          <article class="platform-card">
+            <div class="platform-top">
+              <span class="platform-icon linux" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 17h18M8 21h8"/><path d="M7 9h4M7 12h7"/></svg></span>
+              <h3>Linux</h3>
+              <span class="badge ok" data-i18n="platformLinuxBadge">X11 完整支持</span>
+            </div>
+            <p data-i18n="platformLinuxDesc">X11 下通过 EWMH 移动窗口并轮询指针与窗口位置完成吸附；Wayland 受系统限制，仅显示不支持提示。</p>
+            <ul class="platform-tags"><li>X11</li><li>EWMH</li><li>Wayland 降级提示</li></ul>
+          </article>
+          <article class="platform-card">
+            <div class="platform-top">
+              <span class="platform-icon mac" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 19h20M12 16v3"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+              <h3>macOS 10.15+</h3>
+              <span class="badge warn" data-i18n="platformMacBadge">需辅助功能权限</span>
+            </div>
+            <p data-i18n="platformMacDesc">基于 Accessibility API 移动窗口，全局鼠标事件配合窗口列表检测拖动；首次使用需在系统设置中授权。</p>
+            <ul class="platform-tags"><li>Accessibility API</li><li>Cocoa</li><li>CGWindowList</li></ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="build">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow" data-i18n="buildEyebrow">获取与构建</span>
+          <h2 data-i18n="buildTitle">一条命令，开始使用</h2>
+          <p data-i18n="buildLead">使用 Rust 工具链与 just 即可从源码运行、构建独立可执行文件或打包安装包。</p>
+        </div>
+        <div class="build-grid">
+          <div class="terminal">
+            <div class="terminal-bar">
+              <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="terminal-title">justfile</span>
+            </div>
+            <pre><code><span class="cmd"><span class="prompt">$</span> just run</span>      <span class="comment" data-i18n="cmdRun"># 从源码运行</span>
+<span class="cmd"><span class="prompt">$</span> just build</span>    <span class="comment" data-i18n="cmdBuild"># 构建当前平台独立可执行文件</span>
+<span class="cmd"><span class="prompt">$</span> just release</span>  <span class="comment" data-i18n="cmdRelease"># 生成带版本号的发布文件到 dist/</span>
+<span class="cmd"><span class="prompt">$</span> just bundle</span>   <span class="comment" data-i18n="cmdBundle"># 生成 Tauri 安装包</span>
+<span class="cmd"><span class="prompt">$</span> just website</span>  <span class="comment" data-i18n="cmdWebsite"># 本地预览本官网</span></code></pre>
+          </div>
+          <div class="build-copy">
+            <h3 data-i18n="buildCardTitle">从源码到发布</h3>
+            <p data-i18n="buildCardDesc">Windows / Linux / macOS 三个桌面平台均使用同一套 Rust 核心代码，在对应系统上原生构建即可。</p>
+            <div class="info-box">
+              <strong data-i18n="releaseTitle">自动发布</strong>
+              <p data-i18n="releaseNote">推送 v* 标签会触发 GitHub Actions，自动构建 Windows、Linux、macOS 产物并创建 Release。</p>
+            </div>
+            <div class="info-box">
+              <strong data-i18n="configTitle">配置文件</strong>
+              <p data-i18n="configNote">配置以 JSON 保存于各平台的用户配置目录；布局与开关按显示器 ID 独立保存，也可手动编辑。</p>
+            </div>
+            <div class="hero-actions">
+              <a class="btn primary" href="https://github.com/freewu/screen-splitter/releases" target="_blank" rel="noopener" data-i18n="releasesBtn">查看 GitHub Releases</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="Screen Splitter">
+          <img src="favicon.png" alt="" width="30" height="30">
+          <span class="brand-text"><b data-i18n="brandName">分屏助手</b><small data-i18n="brandSub">Screen Splitter</small></span>
+        </a>
+        <p data-i18n="footerText">用 Rust 与 Tauri v2 构建的轻量级桌面分屏工具。</p>
+      </div>
+      <div class="footer-meta">
+        <span data-i18n="footerLicense">MIT License</span>
+        <span>© 2026 bluefrog</span>
+        <a href="https://github.com/freewu/screen-splitter" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

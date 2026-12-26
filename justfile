@@ -6,6 +6,7 @@
 #        just build      (standalone release binary for the current OS/arch)
 #        just release    (standalone release binary with version stamp)
 #        just bundle     (Tauri installers/packages for the current OS via the Tauri CLI)
+#        just website    (preview the docs/ website at http://127.0.0.1:4173)
 #        just VERSION=1.2.3 release  (custom version stamp)
 
 version := env("VERSION", `git describe --tags --dirty 2>/dev/null || echo 0.1.0`)
@@ -56,6 +57,22 @@ fmt:
 # Regenerate application/tray icons (requires Python + Pillow)
 icons:
     python scripts/gen_icons.py
+
+# Preview the docs website locally (default http://127.0.0.1:4173)
+website port="4173":
+    #!/usr/bin/env sh
+    set -eu
+    py=""
+    if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+        py=python3
+    elif command -v python >/dev/null 2>&1 && python --version >/dev/null 2>&1; then
+        py=python
+    fi
+    if [ -z "$py" ]; then
+        echo "error: Python 3 is required to preview the docs website" >&2
+        exit 1
+    fi
+    exec "$py" scripts/preview_docs.py docs "{{port}}"
 
 # Build a standalone release binary for the current OS/arch into dist/
 build:
