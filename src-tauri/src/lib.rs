@@ -11,10 +11,11 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WindowEvent};
 
 #[tauri::command]
-fn get_state(app: AppHandle, core: TauriState<'_, Arc<AppCore>>) -> State {
-    let st = core.state();
-    guides::sync(&app, &core);
-    st
+fn get_state(core: TauriState<'_, Arc<AppCore>>) -> State {
+    // Read-only: guide overlays are synced explicitly by setup and by every
+    // mutating command. Never touch windows here: doing so re-enters the
+    // main thread while setup is still creating overlay webviews and deadlocks.
+    core.state()
 }
 
 #[tauri::command]

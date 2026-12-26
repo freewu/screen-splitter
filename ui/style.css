@@ -203,14 +203,17 @@ input[type=range]::-moz-range-thumb {
 .loading-overlay {
   position: fixed; inset: 0; z-index: 90;
   display: flex; align-items: center; justify-content: center;
-  background: radial-gradient(900px 520px at 50% 35%, rgba(20, 38, 72, .86), rgba(7, 12, 24, .94));
-  backdrop-filter: blur(6px);
-  opacity: 1; visibility: visible;
-  transition: opacity .22s ease, visibility .22s ease;
+  background: radial-gradient(900px 520px at 50% 35%, rgba(20, 38, 72, .92), rgba(7, 12, 24, .97));
+  animation: loaderFadeIn .16s ease-out;
 }
+/* Hidden = display:none so the infinite loader animations stop completely
+   and no full-window layer stays composited (avoids constant CPU/GPU usage). */
 .loading-overlay.hidden {
-  display: flex !important;
-  opacity: 0; visibility: hidden; pointer-events: none;
+  display: none !important;
+}
+@keyframes loaderFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .loading-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .screen-loader {
