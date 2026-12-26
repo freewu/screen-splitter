@@ -127,7 +127,6 @@ jobs:
           if [ "${{ matrix.os_name }}" = "windows" ]; then ext=".exe"; fi
           bin="target/${{ matrix.target }}/release/screen-splitter${ext}"
           cp "$bin" "screen-splitter${ext}"
-          cp README.md LICENSE .
           name="screen-splitter-${tag}-${{ matrix.os_name }}-${{ matrix.arch }}"
           if [ "${{ matrix.os_name }}" = "windows" ]; then
             7z a "${name}.zip" "screen-splitter${ext}" README.md LICENSE >/dev/null
