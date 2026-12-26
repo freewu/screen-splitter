@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::config::{Config, ConfigStore, MonitorConfig};
+use crate::config::{self, Config, ConfigStore, MonitorConfig};
 use crate::layout;
 use crate::model::{ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State, WindowsResponse};
 use crate::platform::{Backend, DragEvent, PERM_OK};
@@ -99,6 +99,9 @@ impl AppCore {
             notice: self.backend.notice(),
             can_drag_snap: self.backend.can_drag_snap(),
             show_guides: cfg.show_guides,
+            language: cfg.language.clone(),
+            theme: cfg.theme.clone(),
+            guide_color: cfg.guide_color.clone(),
         };
         match self.build_monitors(&cfg) {
             Ok(ms) => st.monitors = ms,
@@ -209,6 +212,42 @@ impl AppCore {
     pub fn set_show_guides(&self, enabled: bool) -> Result<(), String> {
         self.cfg.update(|c| {
             c.show_guides = enabled;
+            Ok(())
+        })
+    }
+
+    pub fn language(&self) -> String {
+        self.cfg.snapshot().language
+    }
+
+    pub fn set_language(&self, language: &str) -> Result<(), String> {
+        let lang = config::normalize_language(language);
+        self.cfg.update(|c| {
+            c.language = lang;
+            Ok(())
+        })
+    }
+
+    pub fn theme(&self) -> String {
+        self.cfg.snapshot().theme
+    }
+
+    pub fn set_theme(&self, theme: &str) -> Result<(), String> {
+        let theme = config::normalize_theme(theme);
+        self.cfg.update(|c| {
+            c.theme = theme;
+            Ok(())
+        })
+    }
+
+    pub fn guide_color(&self) -> String {
+        self.cfg.snapshot().guide_color
+    }
+
+    pub fn set_guide_color(&self, color: &str) -> Result<(), String> {
+        let color = config::normalize_guide_color(color);
+        self.cfg.update(|c| {
+            c.guide_color = color;
             Ok(())
         })
     }
@@ -846,6 +885,30 @@ mod tests {
 
         let reloaded = ConfigStore::load(dir.join("config.json"));
         assert!(!reloaded.snapshot().show_guides);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn guide_color_persists_and_reports_state() {
+        let (store, dir) = temp_store("color");
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: Arc::new(Mutex::new(Vec::new())),
+            }),
+        );
+        assert_eq!(app.guide_color(), config::DEFAULT_GUIDE_COLOR);
+        assert_eq!(app.state().guide_color, config::DEFAULT_GUIDE_COLOR);
+
+        app.set_guide_color("#F80").unwrap();
+        assert_eq!(app.guide_color(), "#ff8800");
+        assert_eq!(app.state().guide_color, "#ff8800");
+        app.set_guide_color("bogus").unwrap();
+        assert_eq!(app.guide_color(), config::DEFAULT_GUIDE_COLOR);
+
+        app.set_guide_color("#22C55E").unwrap();
+        let reloaded = ConfigStore::load(dir.join("config.json"));
+        assert_eq!(reloaded.snapshot().guide_color, "#22c55e");
         let _ = fs::remove_dir_all(&dir);
     }
 }

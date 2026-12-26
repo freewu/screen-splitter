@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,62 +9,83 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <img src="favicon.png" alt="" class="logo">
-      <div>
-        <h1>分屏助手</h1>
-        <span class="sub">Screen Splitter</span>
+    <div class="brand-group">
+      <div class="brand">
+        <img src="favicon.png" alt="" class="logo">
+        <div>
+          <h1><span data-i18n="appName">分屏助手</span> <span id="version" class="version"></span><span id="platformIcon" class="platform-icon" role="img"></span></h1>
+          <span class="sub">Screen Splitter</span>
+        </div>
       </div>
+      <button type="button" id="themeToggle" class="icon-btn" aria-label="切换到浅色" title="切换到浅色">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
     </div>
     <div class="top-actions">
-      <label class="switch" id="guidesToggleWrap" title="在屏幕上以虚线显示各分屏区域（鼠标可穿透）">
+      <label class="switch" id="guidesToggleWrap" title="在屏幕上以虚线显示各分屏区域（鼠标可穿透）" data-i18n-title="guidesToggleTitle">
         <input type="checkbox" id="guidesToggle">
         <span class="track"></span>
-        <span class="switch-label">屏幕显示分屏虚线</span>
+        <span class="switch-label" data-i18n="guidesToggle">屏幕显示分屏虚线</span>
       </label>
-      <label class="switch" id="snapToggleWrap" title="在桌面上拖动窗口到分屏区域时自动吸附">
+      <label class="switch" id="snapToggleWrap" title="在桌面上拖动窗口到分屏区域时自动吸附" data-i18n-title="snapToggleTitle">
         <input type="checkbox" id="snapToggle">
         <span class="track"></span>
-        <span class="switch-label">拖动窗口自动吸附</span>
+        <span class="switch-label" data-i18n="snapToggle">拖动窗口自动吸附</span>
       </label>
+      <div class="prefs">
+        <select id="languageSelect" class="select" aria-label="界面语言" data-i18n-aria-label="languageLabel" title="界面语言" data-i18n-title="languageLabel">
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
     </div>
   </header>
 
   <div id="notice" class="banner hidden"></div>
   <div id="permission" class="banner warn hidden">
-    <span id="permissionText">需要「辅助功能」权限才能移动其它应用的窗口，请先授权。</span>
-    <button id="grantBtn" class="btn small">去授权</button>
+    <span id="permissionText" data-i18n="permissionText">需要「辅助功能」权限才能移动其它应用的窗口，请先授权。</span>
+    <button id="grantBtn" class="btn small" data-i18n="grant">去授权</button>
   </div>
 
   <main class="layout">
+    <div id="monitorTabs" class="tabs monitor-tabs"></div>
+
     <section class="panel settings-panel">
       <div class="panel-head">
-        <h2>分屏设置</h2>
-        <span id="version" class="muted"></span>
+        <h2 data-i18n="settingsTitle">分屏设置</h2>
       </div>
 
-      <div id="monitorTabs" class="tabs"></div>
-
       <div class="monitor-toggles">
-        <label class="switch small" title="关闭后该屏幕不参与分屏，也不会吸附窗口">
+        <label class="switch small" title="关闭后该屏幕不参与分屏，也不会吸附窗口" data-i18n-title="enableSplitTitle">
           <input type="checkbox" id="monitorEnabled">
           <span class="track"></span>
-          <span class="switch-label">开启分屏</span>
+          <span class="switch-label" data-i18n="enableSplit">开启分屏</span>
         </label>
-        <label class="switch small" title="控制当前屏幕是否在桌面上显示分屏虚线">
+        <label class="switch small" title="控制当前屏幕是否在桌面上显示分屏虚线" data-i18n-title="showGuidesMonitorTitle">
           <input type="checkbox" id="monitorGuides">
           <span class="track"></span>
-          <span class="switch-label">显示虚线</span>
+          <span class="switch-label" data-i18n="showGuidesMonitor">显示虚线</span>
+        </label>
+      </div>
+
+      <div class="guide-color-row">
+        <label class="color-setting" for="guideColor" title="虚线颜色" data-i18n-title="guideColor">
+          <span data-i18n="guideColor">虚线颜色</span>
+          <input type="color" id="guideColor" value="#3b82f6" aria-label="虚线颜色" data-i18n-aria-label="guideColor">
+          <span id="guideColorValue" class="color-hex">#3B82F6</span>
         </label>
       </div>
 
       <div class="controls" id="controls">
         <div class="control">
-          <label>分屏方式</label>
+          <label><span data-i18n="layoutMode">分屏方式</span></label>
           <div id="typeButtons" class="segmented"></div>
         </div>
         <div class="control">
-          <label>分屏数量 <b id="countValue">4</b> 块</label>
+          <label><span data-i18n="countPrefix">分屏数量</span> <b id="countValue">4</b> <span data-i18n="countSuffix">块</span></label>
           <input type="range" id="countRange" min="2" max="16" step="1" value="4">
           <div class="ticks">
             <span style="left:0%">2</span>
@@ -75,7 +96,7 @@
           </div>
         </div>
         <div class="control hidden" id="ratioControl">
-          <label>主区域比例 <b id="ratioValue">60%</b></label>
+          <label><span data-i18n="mainRatioPrefix">主区域比例</span> <b id="ratioValue">60%</b></label>
           <input type="range" id="ratioRange" min="20" max="80" step="1" value="60">
           <div class="ticks">
             <span style="left:0%">20%</span>
@@ -85,18 +106,18 @@
         </div>
         <div class="control apply-control">
           <label>&nbsp;</label>
-          <button id="applyAllBtn" class="btn">应用到全部屏幕</button>
+          <button id="applyAllBtn" class="btn" data-i18n="applyAll">应用到全部屏幕</button>
         </div>
       </div>
 
-      <p class="hint">
+      <p class="hint" data-i18n="settingsHint">
         调整左侧分屏方式、数量与比例，右侧实时预览当前屏幕的分屏区域。
       </p>
     </section>
 
     <section class="panel preview-panel">
       <div class="panel-head">
-        <h2>分屏预览</h2>
+        <h2 data-i18n="previewTitle">分屏预览</h2>
         <span id="previewMeta" class="muted"></span>
       </div>
       <div class="preview-wrap">
@@ -105,7 +126,7 @@
           <div id="previewEmpty" class="preview-empty hidden"></div>
         </div>
       </div>
-      <p class="hint" id="previewHint">
+      <p class="hint" id="previewHint" data-i18n-html="previewHint">
         在桌面上拖动任意窗口到分屏区域松手，即可自动<strong>吸附并占满</strong>该区域；分屏区域会以虚线显示在屏幕上。
       </p>
     </section>
@@ -116,8 +137,8 @@
       <div class="screen-loader" aria-hidden="true">
         <span></span><span></span><span></span><span></span>
       </div>
-      <div class="loading-text" id="loadingText">正在读取屏幕信息…</div>
-      <div class="loading-sub">正在检测显示器并生成分屏区域</div>
+      <div class="loading-text" id="loadingText" data-i18n="loadingText">正在读取屏幕信息…</div>
+      <div class="loading-sub" data-i18n="loadingSub">正在检测显示器并生成分屏区域</div>
     </div>
   </div>
 

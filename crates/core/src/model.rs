@@ -106,6 +106,9 @@ pub struct State {
     pub notice: String,
     pub can_drag_snap: bool,
     pub show_guides: bool,
+    pub language: String,
+    pub theme: String,
+    pub guide_color: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

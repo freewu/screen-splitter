@@ -6,7 +6,8 @@ use screen_splitter_core::app::AppCore;
 use screen_splitter_core::config::{default_path, ConfigStore};
 use screen_splitter_core::model::{ApplyAllResponse, Layout, MonitorState, State, WindowsResponse};
 use screen_splitter_core::platform::create_backend;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use screen_splitter_core::VERSION;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WindowEvent};
 
@@ -92,7 +93,42 @@ fn set_show_guides(
     enabled: bool,
 ) -> Result<(), String> {
     core.set_show_guides(enabled)?;
-    set_guides_checked(&app, enabled);
+    refresh_tray(&app, &core);
+    guides::sync(&app, &core);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_language(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    language: String,
+) -> Result<(), String> {
+    core.set_language(&language)?;
+    refresh_tray(&app, &core);
+    emit_settings_changed(&app, &core);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_theme(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    theme: String,
+) -> Result<(), String> {
+    core.set_theme(&theme)?;
+    refresh_tray(&app, &core);
+    emit_settings_changed(&app, &core);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_guide_color(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    color: String,
+) -> Result<(), String> {
+    core.set_guide_color(&color)?;
     guides::sync(&app, &core);
     Ok(())
 }
@@ -100,7 +136,7 @@ fn set_show_guides(
 #[tauri::command]
 fn guides_payload(core: TauriState<'_, Arc<AppCore>>) -> guides::GuidePayload {
     let monitors = core.monitor_states().unwrap_or_default();
-    guides::payload_for(&monitors, core.show_guides())
+    guides::payload_for(&monitors, core.show_guides(), &core.guide_color())
 }
 
 #[tauri::command]
@@ -108,14 +144,205 @@ fn request_permission(core: TauriState<'_, Arc<AppCore>>) {
     core.request_permission();
 }
 
-fn set_guides_checked(app: &AppHandle, checked: bool) {
-    if let Some(menu) = app.menu() {
-        if let Some(item) = menu.get("guides") {
-            if let Some(check) = item.as_check_menuitem() {
-                let _ = check.set_checked(checked);
-            }
-        }
+struct TrayStrings {
+    app_name: &'static str,
+    open: &'static str,
+    guides: &'static str,
+    theme_title: &'static str,
+    theme_dark: &'static str,
+    theme_light: &'static str,
+    language_title: &'static str,
+    quit: &'static str,
+}
+
+fn tray_strings(language: &str) -> TrayStrings {
+    match language {
+        "zh-TW" => TrayStrings {
+            app_name: "分屏助手",
+            open: "開啟設定面板",
+            guides: "在螢幕上顯示分割虛線",
+            theme_title: "主題",
+            theme_dark: "深色",
+            theme_light: "淺色",
+            language_title: "介面語言",
+            quit: "結束",
+        },
+        "en" => TrayStrings {
+            app_name: "Screen Splitter",
+            open: "Open Settings",
+            guides: "Show split guides",
+            theme_title: "Theme",
+            theme_dark: "Dark",
+            theme_light: "Light",
+            language_title: "Language",
+            quit: "Quit",
+        },
+        "ja" => TrayStrings {
+            app_name: "画面分割ツール",
+            open: "設定を開く",
+            guides: "画面上に分割ガイドを表示",
+            theme_title: "テーマ",
+            theme_dark: "ダーク",
+            theme_light: "ライト",
+            language_title: "表示言語",
+            quit: "終了",
+        },
+        "es" => TrayStrings {
+            app_name: "Divisor de pantalla",
+            open: "Abrir configuración",
+            guides: "Mostrar guías de división",
+            theme_title: "Tema",
+            theme_dark: "Oscuro",
+            theme_light: "Claro",
+            language_title: "Idioma",
+            quit: "Salir",
+        },
+        _ => TrayStrings {
+            app_name: "分屏助手",
+            open: "打开设置面板",
+            guides: "在屏幕上显示分屏虚线",
+            theme_title: "主题",
+            theme_dark: "深色",
+            theme_light: "浅色",
+            language_title: "界面语言",
+            quit: "退出",
+        },
     }
+}
+
+fn tray_tooltip(language: &str) -> String {
+    format!("{} v{}", tray_strings(language).app_name, VERSION)
+}
+
+fn build_tray_menu<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    language: &str,
+    show_guides: bool,
+    theme: &str,
+) -> tauri::Result<Menu<R>> {
+    let s = tray_strings(language);
+    let version_item = MenuItem::with_id(
+        app,
+        "version",
+        format!("{} v{}", s.app_name, VERSION),
+        false,
+        None::<&str>,
+    )?;
+    let open_item = MenuItem::with_id(app, "open", s.open, true, None::<&str>)?;
+    let guides_item =
+        CheckMenuItem::with_id(app, "guides", s.guides, true, show_guides, None::<&str>)?;
+
+    let dark_item = CheckMenuItem::with_id(
+        app,
+        "theme:dark",
+        s.theme_dark,
+        true,
+        theme == "dark",
+        None::<&str>,
+    )?;
+    let light_item = CheckMenuItem::with_id(
+        app,
+        "theme:light",
+        s.theme_light,
+        true,
+        theme == "light",
+        None::<&str>,
+    )?;
+    let theme_menu = Submenu::with_id_and_items(
+        app,
+        "theme",
+        s.theme_title,
+        true,
+        &[&dark_item, &light_item],
+    )?;
+
+    let zh_cn = CheckMenuItem::with_id(
+        app,
+        "lang:zh-CN",
+        "简体中文",
+        true,
+        language == "zh-CN",
+        None::<&str>,
+    )?;
+    let zh_tw = CheckMenuItem::with_id(
+        app,
+        "lang:zh-TW",
+        "繁體中文",
+        true,
+        language == "zh-TW",
+        None::<&str>,
+    )?;
+    let en = CheckMenuItem::with_id(
+        app,
+        "lang:en",
+        "English",
+        true,
+        language == "en",
+        None::<&str>,
+    )?;
+    let ja = CheckMenuItem::with_id(
+        app,
+        "lang:ja",
+        "日本語",
+        true,
+        language == "ja",
+        None::<&str>,
+    )?;
+    let es = CheckMenuItem::with_id(
+        app,
+        "lang:es",
+        "Español",
+        true,
+        language == "es",
+        None::<&str>,
+    )?;
+    let language_menu = Submenu::with_id_and_items(
+        app,
+        "language",
+        s.language_title,
+        true,
+        &[&zh_cn, &zh_tw, &en, &ja, &es],
+    )?;
+
+    let quit_item = MenuItem::with_id(app, "quit", s.quit, true, None::<&str>)?;
+    Menu::with_items(
+        app,
+        &[
+            &version_item,
+            &open_item,
+            &guides_item,
+            &theme_menu,
+            &language_menu,
+            &quit_item,
+        ],
+    )
+}
+
+fn refresh_tray(app: &AppHandle, core: &AppCore) {
+    let language = core.language();
+    let Ok(menu) = build_tray_menu(app, &language, core.show_guides(), &core.theme()) else {
+        return;
+    };
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_menu(Some(menu));
+        let _ = tray.set_tooltip(Some(tray_tooltip(&language)));
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+struct SettingsChanged {
+    language: String,
+    theme: String,
+}
+
+fn emit_settings_changed(app: &AppHandle, core: &AppCore) {
+    let _ = app.emit(
+        "settings:changed",
+        SettingsChanged {
+            language: core.language(),
+            theme: core.theme(),
+        },
+    );
 }
 
 fn show_main(app: &AppHandle) {
@@ -152,33 +379,45 @@ pub fn run() {
             let show_guides = core.show_guides();
             guides::sync(app.handle(), &core);
 
-            let open_item = MenuItem::with_id(app, "open", "打开设置面板", true, None::<&str>)?;
-            let guides_item = CheckMenuItem::with_id(
-                app,
-                "guides",
-                "在屏幕上显示分屏虚线",
-                true,
-                show_guides,
-                None::<&str>,
-            )?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &guides_item, &quit_item])?;
+            let language = core.language();
+            let theme = core.theme();
+            let menu = build_tray_menu(app.handle(), &language, show_guides, &theme)?;
+            let tooltip = tray_tooltip(&language);
 
             let mut builder = TrayIconBuilder::with_id("main-tray")
-                .tooltip("分屏助手 · Screen Splitter")
+                .tooltip(&tooltip)
                 .menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => show_main(app),
-                    "guides" => {
+                .on_menu_event(|app, event| {
+                    let id = event.id.as_ref();
+                    if let Some(language) = id.strip_prefix("lang:") {
                         let core = app.state::<Arc<AppCore>>();
-                        let next = !core.show_guides();
-                        if core.set_show_guides(next).is_ok() {
-                            set_guides_checked(app, next);
-                            guides::sync(app, &core);
+                        if core.set_language(language).is_ok() {
+                            refresh_tray(app, &core);
+                            emit_settings_changed(app, &core);
                         }
+                        return;
                     }
-                    "quit" => app.exit(0),
-                    _ => {}
+                    if let Some(theme) = id.strip_prefix("theme:") {
+                        let core = app.state::<Arc<AppCore>>();
+                        if core.set_theme(theme).is_ok() {
+                            refresh_tray(app, &core);
+                            emit_settings_changed(app, &core);
+                        }
+                        return;
+                    }
+                    match id {
+                        "open" => show_main(app),
+                        "guides" => {
+                            let core = app.state::<Arc<AppCore>>();
+                            let next = !core.show_guides();
+                            if core.set_show_guides(next).is_ok() {
+                                refresh_tray(app, &core);
+                                guides::sync(app, &core);
+                            }
+                        }
+                        "quit" => app.exit(0),
+                        _ => {}
+                    }
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click {
@@ -219,6 +458,9 @@ pub fn run() {
             snap_window,
             set_snap_on_drag,
             set_show_guides,
+            set_language,
+            set_theme,
+            set_guide_color,
             guides_payload,
             request_permission
         ])

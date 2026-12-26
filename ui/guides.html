@@ -22,9 +22,9 @@
     .zone {
       position: absolute;
       box-sizing: border-box;
-      border: 2px dashed rgba(59, 130, 246, 0.95);
+      border: 2px dashed rgba(var(--guide-rgb, 59, 130, 246), 0.95);
       border-radius: 8px;
-      background: rgba(59, 130, 246, 0.05);
+      background: rgba(var(--guide-rgb, 59, 130, 246), 0.05);
       filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75));
       transition: border-color 160ms ease, background 160ms ease;
     }
@@ -33,8 +33,8 @@
     }
     @keyframes snap-pulse {
       0% {
-        border-color: rgba(59, 130, 246, 0.95);
-        background: rgba(59, 130, 246, 0.05);
+        border-color: rgba(var(--guide-rgb, 59, 130, 246), 0.95);
+        background: rgba(var(--guide-rgb, 59, 130, 246), 0.05);
         box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
       }
       30% {
@@ -43,8 +43,8 @@
         box-shadow: 0 0 26px 5px rgba(34, 211, 238, 0.55), inset 0 0 22px rgba(34, 211, 238, 0.25);
       }
       100% {
-        border-color: rgba(59, 130, 246, 0.95);
-        background: rgba(59, 130, 246, 0.05);
+        border-color: rgba(var(--guide-rgb, 59, 130, 246), 0.95);
+        background: rgba(var(--guide-rgb, 59, 130, 246), 0.05);
         box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
       }
     }
@@ -56,8 +56,8 @@
       height: 18px;
       padding: 0 5px;
       border-radius: 9px;
-      background: rgba(37, 99, 235, 0.92);
-      color: #fff;
+      background: rgba(var(--guide-rgb, 59, 130, 246), 0.95);
+      color: var(--guide-num-text, #fff);
       font-size: 11px;
       font-weight: 700;
       line-height: 18px;
@@ -76,7 +76,22 @@
       const current = tauri && tauri.window ? tauri.window.getCurrentWindow() : null;
       const label = current ? current.label : '';
       const layer = document.getElementById('zones');
+      const root = document.documentElement;
       let latest = null;
+
+      function applyColor(color) {
+        let hex = String(color || '').trim().toLowerCase().replace(/^#/, '');
+        if (/^[0-9a-f]{3}$/.test(hex)) {
+          hex = hex.split('').map((c) => c + c).join('');
+        }
+        if (!/^[0-9a-f]{6}$/.test(hex)) hex = '3b82f6';
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        root.style.setProperty('--guide-rgb', r + ', ' + g + ', ' + b);
+        const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        root.style.setProperty('--guide-num-text', lum > 0.62 ? '#0b1220' : '#ffffff');
+      }
 
       function render(payload) {
         latest = payload || null;
@@ -84,6 +99,7 @@
         if (!latest || !label) return;
         const entry = latest[label];
         if (!entry || !entry.zones) return;
+        applyColor(entry.color);
         for (const z of entry.zones) {
           const box = document.createElement('div');
           box.className = 'zone';
