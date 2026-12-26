@@ -75,7 +75,7 @@ jobs:
             arch: arm64
             archive: tar.gz
           # macOS standalone executables (Cocoa/Objective-C requires macOS runners)
-          - os: macos-13
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             os_name: macos
             arch: amd64
