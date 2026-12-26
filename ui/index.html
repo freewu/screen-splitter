@@ -111,6 +111,16 @@
     </section>
   </main>
 
+  <div id="loading" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-box">
+      <div class="screen-loader" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="loading-text" id="loadingText">正在读取屏幕信息…</div>
+      <div class="loading-sub">正在检测显示器并生成分屏区域</div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
   <script src="app.js"></script>
 </body>

@@ -29,6 +29,7 @@
     canDragSnap: true,
     showGuides: true,
     selectedMonitor: null,
+    loaded: false,
   };
 
   let toastTimer = null;
@@ -38,6 +39,42 @@
     t.className = 'toast show' + (kind ? ' ' + kind : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.className = 'toast'; }, 2600);
+  }
+
+  let loadingTimer = null;
+  let loadingVisible = true;
+  let loadingPending = false;
+
+  function setLoading(visible, text) {
+    loadingVisible = visible;
+    const overlay = $('loading');
+    if (!overlay) return;
+    if (text) $('loadingText').textContent = text;
+    overlay.classList.toggle('hidden', !visible);
+    document.body.classList.toggle('is-loading', visible);
+    overlay.setAttribute('aria-busy', visible ? 'true' : 'false');
+  }
+
+  // 首次进入立即展示；后续刷新延迟 140ms 再展示，避免快速请求时闪烁。
+  function beginLoading(initial) {
+    loadingPending = true;
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+    if (initial || loadingVisible) {
+      setLoading(true, '正在读取屏幕信息…');
+      return;
+    }
+    loadingTimer = setTimeout(() => {
+      if (!loadingPending) return;
+      setLoading(true, '正在读取屏幕信息…');
+    }, 140);
+  }
+
+  function endLoading() {
+    loadingPending = false;
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+    setLoading(false);
   }
 
   function el(tag, className, text) {
@@ -303,7 +340,8 @@
     renderPreview();
   }
 
-  async function reloadState() {
+  async function reloadState(initial) {
+    beginLoading(!!initial || !state.loaded);
     try {
       const st = await invoke('get_state');
       state.version = st.version || '';
@@ -324,8 +362,12 @@
       $('guidesToggle').checked = state.showGuides;
       $('snapToggle').disabled = !state.canDragSnap;
       $('version').textContent = state.version ? 'v' + state.version + ' · ' + state.platform : state.platform;
+      state.loaded = true;
       renderAll();
+      endLoading();
     } catch (e) {
+      state.loaded = true;
+      endLoading();
       toast(errText(e), 'error');
       $('notice').textContent = errText(e);
       $('notice').classList.remove('hidden');
@@ -449,9 +491,10 @@
   });
 
   if (!invoke) {
+    setLoading(false);
     $('notice').textContent = '未检测到 Tauri 运行时，请通过桌面应用启动。';
     $('notice').classList.remove('hidden');
   } else {
-    void reloadState();
+    void reloadState(true);
   }
 })();

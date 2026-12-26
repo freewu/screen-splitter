@@ -199,6 +199,60 @@ input[type=range]::-moz-range-thumb {
 .hint { color: var(--muted); font-size: 12px; margin: 12px 2px 0; line-height: 1.6; }
 .hint strong { color: var(--accent); font-weight: 600; }
 
+/* loading overlay */
+.loading-overlay {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(900px 520px at 50% 35%, rgba(20, 38, 72, .86), rgba(7, 12, 24, .94));
+  backdrop-filter: blur(6px);
+  opacity: 1; visibility: visible;
+  transition: opacity .22s ease, visibility .22s ease;
+}
+.loading-overlay.hidden {
+  display: flex !important;
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+.loading-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.screen-loader {
+  position: relative; width: 78px; height: 52px; padding: 4px;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px;
+  border: 2px solid rgba(56, 189, 248, .55); border-radius: 9px;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, .08), 0 0 26px rgba(56, 189, 248, .28);
+  animation: loaderBreath 1.8s ease-in-out infinite;
+}
+.screen-loader span {
+  border-radius: 3px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, .85), rgba(59, 130, 246, .45));
+  animation: panePulse 1.2s ease-in-out infinite;
+}
+.screen-loader span:nth-child(2) { animation-delay: .15s; }
+.screen-loader span:nth-child(3) { animation-delay: .3s; }
+.screen-loader span:nth-child(4) { animation-delay: .45s; }
+.screen-loader::after {
+  content: ""; position: absolute; left: 50%; bottom: -11px; width: 34px; height: 3px;
+  transform: translateX(-50%); border-radius: 999px; background: rgba(56, 189, 248, .45);
+  animation: loaderBreath 1.8s ease-in-out infinite;
+}
+.loading-text { margin-top: 14px; font-size: 14px; font-weight: 600; letter-spacing: .5px; color: #d7ecff; }
+.loading-sub { font-size: 11.5px; color: var(--muted); letter-spacing: .3px; }
+@keyframes panePulse {
+  0%, 100% { opacity: .28; transform: scale(.96); }
+  45% { opacity: 1; transform: scale(1); }
+}
+@keyframes loaderBreath {
+  0%, 100% { filter: brightness(.92); }
+  50% { filter: brightness(1.16); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-loader, .screen-loader span, .screen-loader::after { animation: none; }
+  .screen-loader span { opacity: .8; }
+}
+.panel { animation: panelIn .24s ease-out; }
+@keyframes panelIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* toast */
 .toast {
   position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 16px);
