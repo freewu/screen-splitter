@@ -362,6 +362,7 @@ pub fn monitor_state(monitor: Monitor, layout: Layout) -> MonitorState {
         zones,
         enabled: true,
         show_guides: true,
+        guide_color: crate::config::DEFAULT_GUIDE_COLOR.to_string(),
     }
 }
 

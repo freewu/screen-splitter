@@ -367,14 +367,34 @@
   }
 
   function applyGuideColorUI() {
-    const color = normalizeGuideColor(state.guideColor);
+    const m = currentMonitor();
+    const color = normalizeGuideColor(m && m.guideColor !== undefined ? m.guideColor : state.guideColor);
     state.guideColor = color;
     const rgb = hexToRgb(color);
     document.documentElement.style.setProperty('--guide-rgb', rgb.r + ', ' + rgb.g + ', ' + rgb.b);
     const input = $('guideColor');
-    if (input && input.value !== color) input.value = color;
+    if (input) {
+      if (input.value !== color) input.value = color;
+      input.disabled = !m;
+    }
     const label = $('guideColorValue');
     if (label) label.textContent = color.toUpperCase();
+  }
+
+  function normalizeGuideMonitors(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((m) => {
+      if (!m || m.guideColor === undefined) return m;
+      return Object.assign({}, m, { guideColor: normalizeGuideColor(m.guideColor) });
+    });
+  }
+
+  function updateTabColor(monitorId, color) {
+    document.querySelectorAll('#monitorTabs .tab').forEach((btn) => {
+      if (btn.dataset.monitor !== monitorId) return;
+      const dot = btn.querySelector('.tab-color');
+      if (dot) dot.style.background = color;
+    });
   }
 
   const THEME_ICONS = {
@@ -585,6 +605,10 @@
       const title = el('span', 'tab-title');
       title.appendChild(document.createTextNode(t('screenLabel', { n: i + 1 })));
       if (m.primary) title.appendChild(el('span', 'primary-tag', t('primaryTag')));
+      const dot = el('span', 'tab-color');
+      dot.style.background = normalizeGuideColor(m.guideColor);
+      dot.title = t('guideColor') + ' ' + normalizeGuideColor(m.guideColor).toUpperCase();
+      title.appendChild(dot);
       const sub = el('span', 'tab-sub', m.bounds.w + '×' + m.bounds.h + ' · ' + summary);
       btn.classList.toggle('off', m.enabled === false);
       btn.appendChild(title);
@@ -638,6 +662,7 @@
       $('ratioRange').disabled = true;
       $('applyAllBtn').disabled = true;
       typeBtns.forEach((b) => (b.disabled = true));
+      applyGuideColorUI();
       return;
     }
     const enabled = m.enabled !== false;
@@ -659,6 +684,7 @@
     $('ratioRange').value = String(pct);
     $('ratioValue').textContent = pct + '%';
     $('ratioControl').classList.toggle('hidden', !NEEDS_RATIO.has(l.type));
+    applyGuideColorUI();
   }
 
   function renderPreview() {
@@ -763,7 +789,7 @@
       const res = await invoke('apply_all', {
         layout: { type: m.layout.type, count: m.layout.count, ratio: m.layout.ratio },
       });
-      if (res.monitors) state.monitors = res.monitors;
+      if (res.monitors) state.monitors = normalizeGuideMonitors(res.monitors);
       if (res.defaultLayout) state.defaultLayout = res.defaultLayout;
       if (!state.monitors.some((x) => x.id === state.selectedMonitor)) {
         const pm = primaryMonitor();
@@ -782,7 +808,7 @@
 
   function applyMonitors(list) {
     if (!Array.isArray(list)) return;
-    state.monitors = list;
+    state.monitors = normalizeGuideMonitors(list);
     if (!state.monitors.some((x) => x.id === state.selectedMonitor)) {
       const pm = primaryMonitor();
       state.selectedMonitor = pm ? pm.id : null;
@@ -798,7 +824,7 @@
       const st = await invoke('get_state');
       state.version = st.version || '';
       state.platform = st.platform || '';
-      state.monitors = st.monitors || [];
+      state.monitors = normalizeGuideMonitors(st.monitors);
       state.snapOnDrag = !!st.snapOnDrag;
       state.defaultLayout = st.defaultLayout || null;
       state.permission = st.permission || 'ok';
@@ -807,7 +833,6 @@
       state.showGuides = st.showGuides !== false;
       state.language = normalizeLanguage(st.language);
       state.theme = normalizeTheme(st.theme);
-      state.guideColor = normalizeGuideColor(st.guideColor);
       if (!state.monitors.some((m) => m.id === state.selectedMonitor)) {
         // 默认展示主屏幕。
         const pm = primaryMonitor();
@@ -860,31 +885,43 @@
     }
   });
 
-  let guideColorTimer = null;
-  let guideColorPending = null;
-  async function flushGuideColor() {
-    clearTimeout(guideColorTimer);
-    guideColorTimer = null;
-    const color = guideColorPending;
-    guideColorPending = null;
+  const guideColorTimers = new Map();
+  const guideColorPending = new Map();
+  async function flushGuideColor(monitorId) {
+    const timer = guideColorTimers.get(monitorId);
+    if (timer) clearTimeout(timer);
+    guideColorTimers.delete(monitorId);
+    const color = guideColorPending.get(monitorId);
+    guideColorPending.delete(monitorId);
     if (!color) return;
     try {
-      await invoke('set_guide_color', { color });
+      const list = await invoke('set_monitor_guide_color', { monitorId, color });
+      if (Array.isArray(list)) {
+        const cur = state.monitors.find((x) => x.id === monitorId);
+        const updated = list.find((x) => x.id === monitorId);
+        if (cur && updated) cur.guideColor = normalizeGuideColor(updated.guideColor);
+      }
     } catch (e) {
       toast(errText(e), 'error');
       void reloadState();
     }
   }
   function onGuideColorInput(ev, immediate) {
+    const m = currentMonitor();
+    if (!m) return;
     const color = normalizeGuideColor(ev.target.value);
+    m.guideColor = color;
     state.guideColor = color;
     applyGuideColorUI();
-    guideColorPending = color;
+    updateTabColor(m.id, color);
+    const monitorId = m.id;
+    guideColorPending.set(monitorId, color);
+    const timer = guideColorTimers.get(monitorId);
+    if (timer) clearTimeout(timer);
     if (immediate) {
-      void flushGuideColor();
+      void flushGuideColor(monitorId);
     } else {
-      clearTimeout(guideColorTimer);
-      guideColorTimer = setTimeout(() => { void flushGuideColor(); }, 220);
+      guideColorTimers.set(monitorId, setTimeout(() => { void flushGuideColor(monitorId); }, 220));
     }
   }
   $('guideColor').addEventListener('input', (ev) => onGuideColorInput(ev, false));

@@ -66,12 +66,17 @@ impl AppCore {
                 } else {
                     Vec::new()
                 };
+                let guide_color = mc
+                    .guide_color
+                    .clone()
+                    .unwrap_or_else(|| cfg.guide_color.clone());
                 MonitorState {
                     monitor: m,
                     layout: mc.layout,
                     zones,
                     enabled,
                     show_guides: mc.show_guides,
+                    guide_color,
                 }
             })
             .collect())
@@ -101,7 +106,6 @@ impl AppCore {
             show_guides: cfg.show_guides,
             language: cfg.language.clone(),
             theme: cfg.theme.clone(),
-            guide_color: cfg.guide_color.clone(),
         };
         match self.build_monitors(&cfg) {
             Ok(ms) => st.monitors = ms,
@@ -188,7 +192,13 @@ impl AppCore {
         let nl = layout::normalize(l)?;
         self.cfg.update(|c| {
             c.default_layout = nl.clone();
-            c.monitors.clear();
+            // Keep per-monitor switches/color overrides while applying the layout to every monitor.
+            c.monitors.retain(|_, mc| {
+                mc.enabled.is_some() || !mc.show_guides || mc.guide_color.is_some()
+            });
+            for mc in c.monitors.values_mut() {
+                mc.layout = nl.clone();
+            }
             Ok(())
         })?;
         let monitors = self.build_monitors(&self.cfg.snapshot())?;
@@ -240,16 +250,23 @@ impl AppCore {
         })
     }
 
-    pub fn guide_color(&self) -> String {
-        self.cfg.snapshot().guide_color
-    }
-
-    pub fn set_guide_color(&self, color: &str) -> Result<(), String> {
+    /// Set the dashed guide color for a single monitor; other monitors stay untouched.
+    pub fn set_monitor_guide_color(
+        &self,
+        monitor_id: &str,
+        color: &str,
+    ) -> Result<Vec<MonitorState>, String> {
+        if monitor_id.is_empty() {
+            return Err("缺少屏幕标识".into());
+        }
         let color = config::normalize_guide_color(color);
         self.cfg.update(|c| {
-            c.guide_color = color;
+            let mut entry = Self::upsert_monitor(c, monitor_id);
+            entry.guide_color = Some(color);
+            c.monitors.insert(monitor_id.to_string(), entry);
             Ok(())
-        })
+        })?;
+        self.monitor_states()
     }
 
     /// Current monitors with their resolved layout and zones (no window enumeration).
@@ -889,26 +906,56 @@ mod tests {
     }
 
     #[test]
-    fn guide_color_persists_and_reports_state() {
+    fn guide_colors_are_per_monitor_and_persist() {
         let (store, dir) = temp_store("color");
-        let app = AppCore::new(
-            store,
-            Box::new(MockBackend {
-                snaps: Arc::new(Mutex::new(Vec::new())),
-            }),
+        let cfg_path = dir.join("config.json");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        {
+            let app = AppCore::new(
+                store,
+                Box::new(TwoMonitors {
+                    snaps: snaps.clone(),
+                }),
+            );
+            let st = app.monitor_states().unwrap();
+            assert_eq!(st[0].guide_color, config::DEFAULT_GUIDE_COLOR);
+            assert_eq!(st[1].guide_color, config::DEFAULT_GUIDE_COLOR);
+
+            // Changing one monitor's color must not affect the other.
+            let st = app.set_monitor_guide_color("m1", "#22C55E").unwrap();
+            assert_eq!(st[0].guide_color, "#22c55e");
+            assert_eq!(st[1].guide_color, config::DEFAULT_GUIDE_COLOR);
+
+            let st = app.set_monitor_guide_color("m2", "#F80").unwrap();
+            assert_eq!(st[0].guide_color, "#22c55e");
+            assert_eq!(st[1].guide_color, "#ff8800");
+
+            // Invalid input falls back to the default only for that monitor.
+            let st = app.set_monitor_guide_color("m1", "bogus").unwrap();
+            assert_eq!(st[0].guide_color, config::DEFAULT_GUIDE_COLOR);
+            assert_eq!(st[1].guide_color, "#ff8800");
+
+            // Applying a layout to all monitors preserves per-monitor colors.
+            app.set_monitor_guide_color("m1", "#3b82f6").unwrap();
+            let res = app
+                .apply_all(Layout {
+                    kind: "rows".into(),
+                    count: 2,
+                    ratio: 0.5,
+                })
+                .unwrap();
+            assert_eq!(res.monitors[0].guide_color, config::DEFAULT_GUIDE_COLOR);
+            assert_eq!(res.monitors[1].guide_color, "#ff8800");
+        }
+        let reloaded = ConfigStore::load(cfg_path).snapshot();
+        assert_eq!(
+            reloaded.monitors["m1"].guide_color.as_deref(),
+            Some(config::DEFAULT_GUIDE_COLOR)
         );
-        assert_eq!(app.guide_color(), config::DEFAULT_GUIDE_COLOR);
-        assert_eq!(app.state().guide_color, config::DEFAULT_GUIDE_COLOR);
-
-        app.set_guide_color("#F80").unwrap();
-        assert_eq!(app.guide_color(), "#ff8800");
-        assert_eq!(app.state().guide_color, "#ff8800");
-        app.set_guide_color("bogus").unwrap();
-        assert_eq!(app.guide_color(), config::DEFAULT_GUIDE_COLOR);
-
-        app.set_guide_color("#22C55E").unwrap();
-        let reloaded = ConfigStore::load(dir.join("config.json"));
-        assert_eq!(reloaded.snapshot().guide_color, "#22c55e");
+        assert_eq!(
+            reloaded.monitors["m2"].guide_color.as_deref(),
+            Some("#ff8800")
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

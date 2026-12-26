@@ -55,12 +55,12 @@ fn pct(value: i32, base: i32) -> f64 {
     ((value as f64 / base as f64) * 100_000.0).round() / 1000.0
 }
 
-pub fn payload_for(monitors: &[MonitorState], show: bool, color: &str) -> GuidePayload {
+pub fn payload_for(monitors: &[MonitorState], show: bool) -> GuidePayload {
     let mut payload = BTreeMap::new();
     for (index, m) in monitors.iter().enumerate() {
         let mut entry = GuideMonitor {
             monitor: m.monitor.id.clone(),
-            color: color.to_string(),
+            color: m.guide_color.clone(),
             zones: Vec::new(),
         };
         if show && m.enabled && m.show_guides {
@@ -142,6 +142,6 @@ pub fn sync(app: &AppHandle, core: &AppCore) {
         }
     }
 
-    let payload = payload_for(&monitors, show, &core.guide_color());
+    let payload = payload_for(&monitors, show);
     let _ = app.emit(UPDATE_EVENT, payload);
 }

@@ -21,6 +21,9 @@ pub struct MonitorConfig {
     pub enabled: Option<bool>,
     #[serde(default = "default_true")]
     pub show_guides: bool,
+    /// Dashed guide color override for this monitor; `None` uses `Config::guide_color`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_color: Option<String>,
 }
 
 impl MonitorConfig {
@@ -29,6 +32,7 @@ impl MonitorConfig {
             layout,
             enabled: None,
             show_guides: true,
+            guide_color: None,
         }
     }
 }
@@ -55,7 +59,7 @@ pub struct Config {
     /// UI theme: dark or light.
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// Dashed guide color on the desktop overlay, as `#rrggbb`.
+    /// Default dashed guide color for monitors without an explicit override, as `#rrggbb`.
     #[serde(default = "default_guide_color")]
     pub guide_color: String,
 }
@@ -152,6 +156,7 @@ impl Config {
             .filter_map(|(id, mut mc)| {
                 layout::normalize(mc.layout.clone()).ok().map(|l| {
                     mc.layout = l;
+                    mc.guide_color = mc.guide_color.as_deref().map(normalize_guide_color);
                     (id, mc)
                 })
             })
@@ -204,8 +209,10 @@ impl ConfigStore {
         let mut next = guard.clone();
         f(&mut next)?;
         next.default_layout = layout::normalize(next.default_layout)?;
+        next.guide_color = normalize_guide_color(&next.guide_color);
         for mc in next.monitors.values_mut() {
             mc.layout = layout::normalize(mc.layout.clone())?;
+            mc.guide_color = mc.guide_color.as_deref().map(normalize_guide_color);
         }
         save(&self.path, &next)?;
         *guard = next;
@@ -266,6 +273,7 @@ mod tests {
                         },
                         enabled: Some(true),
                         show_guides: false,
+                        guide_color: Some("#22C55E".into()),
                     },
                 );
                 Ok(())
@@ -282,6 +290,7 @@ mod tests {
         assert_eq!(mon.layout.count, 3);
         assert_eq!(mon.enabled, Some(true));
         assert!(!mon.show_guides);
+        assert_eq!(mon.guide_color.as_deref(), Some("#22c55e"));
         let _ = fs::remove_dir_all(&dir);
     }
 

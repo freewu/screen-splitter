@@ -123,20 +123,21 @@ fn set_theme(
 }
 
 #[tauri::command]
-fn set_guide_color(
+fn set_monitor_guide_color(
     app: AppHandle,
     core: TauriState<'_, Arc<AppCore>>,
+    monitor_id: String,
     color: String,
-) -> Result<(), String> {
-    core.set_guide_color(&color)?;
+) -> Result<Vec<MonitorState>, String> {
+    let monitors = core.set_monitor_guide_color(&monitor_id, &color)?;
     guides::sync(&app, &core);
-    Ok(())
+    Ok(monitors)
 }
 
 #[tauri::command]
 fn guides_payload(core: TauriState<'_, Arc<AppCore>>) -> guides::GuidePayload {
     let monitors = core.monitor_states().unwrap_or_default();
-    guides::payload_for(&monitors, core.show_guides(), &core.guide_color())
+    guides::payload_for(&monitors, core.show_guides())
 }
 
 #[tauri::command]
@@ -460,7 +461,7 @@ pub fn run() {
             set_show_guides,
             set_language,
             set_theme,
-            set_guide_color,
+            set_monitor_guide_color,
             guides_payload,
             request_permission
         ])

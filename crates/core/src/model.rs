@@ -87,10 +87,17 @@ pub struct MonitorState {
     /// Whether the dashed guides are shown on this monitor (global switch still applies).
     #[serde(default = "default_true")]
     pub show_guides: bool,
+    /// Resolved dashed guide color for this monitor as `#rrggbb`.
+    #[serde(default = "default_guide_color")]
+    pub guide_color: String,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_guide_color() -> String {
+    crate::config::DEFAULT_GUIDE_COLOR.to_string()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -108,7 +115,6 @@ pub struct State {
     pub show_guides: bool,
     pub language: String,
     pub theme: String,
-    pub guide_color: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
