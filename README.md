@@ -63,7 +63,7 @@ just build-all      # 提示桌面端需在各目标系统上构建，并构建�
 just bundle         # 使用 Tauri CLI 打包安装包（.msi/.dmg/.deb/.AppImage，需 npm install）
 just clean          # 清理 dist/
 just distclean      # 清理 dist/ 与 cargo target/
-just icons          # 重新生成应用/托盘图标（需要 Python + Pillow）
+just icons          # 重新生成应用图标与托盘菜单图标（需要 Python + Pillow）
 just website        # 本地预览 docs/ 项目官网（默认 http://127.0.0.1:4173）
 just VERSION=1.2.3 release        # 指定写入二进制的版本号
 ```
@@ -82,7 +82,7 @@ just website 8080         # 指定端口
 NO_BROWSER=1 just website # 仅启动服务，不自动打开浏览器
 ```
 
-图标已内置于 `src-tauri/icons/` 与 `ui/favicon.png`；如需重新生成：
+应用图标与托盘菜单图标已内置于 `src-tauri/icons/`（托盘菜单图标位于 `src-tauri/icons/tray/`）与 `ui/favicon.png`；如需重新生成：
 
 ```sh
 just icons   # 需要 Python + Pillow
@@ -108,6 +108,7 @@ src-tauri/              Tauri v2 桌面外壳
   tauri.conf.json       窗口、打包与安全配置
   capabilities/         Tauri 权限能力（仅主窗口核心权限）
   icons/                应用图标（ico/icns/png）
+  icons/tray/           系统托盘菜单项图标（32x32 PNG）
 ui/                     内嵌静态设置面板（index.html / app.js / style.css，无构建步骤）
 scripts/gen_icons.py    图标生成脚本
 ```

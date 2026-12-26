@@ -54,7 +54,7 @@ lint:
 fmt:
     cargo fmt --all
 
-# Regenerate application/tray icons (requires Python + Pillow)
+# Regenerate application icons and tray menu icons (requires Python + Pillow)
 icons:
     python scripts/gen_icons.py
 

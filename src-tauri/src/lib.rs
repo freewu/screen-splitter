@@ -7,9 +7,24 @@ use screen_splitter_core::config::{default_path, ConfigStore};
 use screen_splitter_core::model::{ApplyAllResponse, Layout, MonitorState, State, WindowsResponse};
 use screen_splitter_core::platform::create_backend;
 use screen_splitter_core::VERSION;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
+use tauri::image::Image;
+use tauri::menu::{IconMenuItem, Menu, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState, WindowEvent};
+
+const TRAY_ICON_VERSION: &[u8] = include_bytes!("../icons/tray/version.png");
+const TRAY_ICON_SETTINGS: &[u8] = include_bytes!("../icons/tray/settings.png");
+const TRAY_ICON_GUIDES: &[u8] = include_bytes!("../icons/tray/guides.png");
+const TRAY_ICON_THEME: &[u8] = include_bytes!("../icons/tray/theme.png");
+const TRAY_ICON_THEME_DARK: &[u8] = include_bytes!("../icons/tray/theme-dark.png");
+const TRAY_ICON_THEME_LIGHT: &[u8] = include_bytes!("../icons/tray/theme-light.png");
+const TRAY_ICON_LANGUAGE: &[u8] = include_bytes!("../icons/tray/language.png");
+const TRAY_ICON_LANG_ZH_CN: &[u8] = include_bytes!("../icons/tray/lang-zh-cn.png");
+const TRAY_ICON_LANG_ZH_TW: &[u8] = include_bytes!("../icons/tray/lang-zh-tw.png");
+const TRAY_ICON_LANG_EN: &[u8] = include_bytes!("../icons/tray/lang-en.png");
+const TRAY_ICON_LANG_JA: &[u8] = include_bytes!("../icons/tray/lang-ja.png");
+const TRAY_ICON_LANG_ES: &[u8] = include_bytes!("../icons/tray/lang-es.png");
+const TRAY_ICON_QUIT: &[u8] = include_bytes!("../icons/tray/quit.png");
 
 #[tauri::command]
 fn get_state(core: TauriState<'_, Arc<AppCore>>) -> State {
@@ -215,6 +230,18 @@ fn tray_tooltip(language: &str) -> String {
     format!("{} v{}", tray_strings(language).app_name, VERSION)
 }
 
+fn tray_icon(bytes: &'static [u8]) -> tauri::Result<Image<'static>> {
+    Image::from_bytes(bytes)
+}
+
+fn checked_label(text: &str, checked: bool) -> String {
+    if checked {
+        format!("{text}  ✓")
+    } else {
+        text.to_owned()
+    }
+}
+
 fn build_tray_menu<R: tauri::Runtime>(
     app: &AppHandle<R>,
     language: &str,
@@ -222,90 +249,113 @@ fn build_tray_menu<R: tauri::Runtime>(
     theme: &str,
 ) -> tauri::Result<Menu<R>> {
     let s = tray_strings(language);
-    let version_item = MenuItem::with_id(
+    let version_item = IconMenuItem::with_id(
         app,
         "version",
         format!("{} v{}", s.app_name, VERSION),
         false,
+        Some(tray_icon(TRAY_ICON_VERSION)?),
         None::<&str>,
     )?;
-    let open_item = MenuItem::with_id(app, "open", s.open, true, None::<&str>)?;
-    let guides_item =
-        CheckMenuItem::with_id(app, "guides", s.guides, true, show_guides, None::<&str>)?;
+    let open_item = IconMenuItem::with_id(
+        app,
+        "open",
+        s.open,
+        true,
+        Some(tray_icon(TRAY_ICON_SETTINGS)?),
+        None::<&str>,
+    )?;
+    let guides_item = IconMenuItem::with_id(
+        app,
+        "guides",
+        checked_label(s.guides, show_guides),
+        true,
+        Some(tray_icon(TRAY_ICON_GUIDES)?),
+        None::<&str>,
+    )?;
 
-    let dark_item = CheckMenuItem::with_id(
+    let dark_item = IconMenuItem::with_id(
         app,
         "theme:dark",
-        s.theme_dark,
+        checked_label(s.theme_dark, theme == "dark"),
         true,
-        theme == "dark",
+        Some(tray_icon(TRAY_ICON_THEME_DARK)?),
         None::<&str>,
     )?;
-    let light_item = CheckMenuItem::with_id(
+    let light_item = IconMenuItem::with_id(
         app,
         "theme:light",
-        s.theme_light,
+        checked_label(s.theme_light, theme == "light"),
         true,
-        theme == "light",
+        Some(tray_icon(TRAY_ICON_THEME_LIGHT)?),
         None::<&str>,
     )?;
-    let theme_menu = Submenu::with_id_and_items(
+    let theme_menu = Submenu::with_id_and_icon(
         app,
         "theme",
         s.theme_title,
         true,
-        &[&dark_item, &light_item],
+        Some(tray_icon(TRAY_ICON_THEME)?),
     )?;
+    theme_menu.append_items(&[&dark_item, &light_item])?;
 
-    let zh_cn = CheckMenuItem::with_id(
+    let zh_cn = IconMenuItem::with_id(
         app,
         "lang:zh-CN",
-        "简体中文",
+        checked_label("简体中文", language == "zh-CN"),
         true,
-        language == "zh-CN",
+        Some(tray_icon(TRAY_ICON_LANG_ZH_CN)?),
         None::<&str>,
     )?;
-    let zh_tw = CheckMenuItem::with_id(
+    let zh_tw = IconMenuItem::with_id(
         app,
         "lang:zh-TW",
-        "繁體中文",
+        checked_label("繁體中文", language == "zh-TW"),
         true,
-        language == "zh-TW",
+        Some(tray_icon(TRAY_ICON_LANG_ZH_TW)?),
         None::<&str>,
     )?;
-    let en = CheckMenuItem::with_id(
+    let en = IconMenuItem::with_id(
         app,
         "lang:en",
-        "English",
+        checked_label("English", language == "en"),
         true,
-        language == "en",
+        Some(tray_icon(TRAY_ICON_LANG_EN)?),
         None::<&str>,
     )?;
-    let ja = CheckMenuItem::with_id(
+    let ja = IconMenuItem::with_id(
         app,
         "lang:ja",
-        "日本語",
+        checked_label("日本語", language == "ja"),
         true,
-        language == "ja",
+        Some(tray_icon(TRAY_ICON_LANG_JA)?),
         None::<&str>,
     )?;
-    let es = CheckMenuItem::with_id(
+    let es = IconMenuItem::with_id(
         app,
         "lang:es",
-        "Español",
+        checked_label("Español", language == "es"),
         true,
-        language == "es",
+        Some(tray_icon(TRAY_ICON_LANG_ES)?),
         None::<&str>,
     )?;
-    let language_menu = Submenu::with_id_and_items(
+    let language_menu = Submenu::with_id_and_icon(
         app,
         "language",
         s.language_title,
         true,
-        &[&zh_cn, &zh_tw, &en, &ja, &es],
+        Some(tray_icon(TRAY_ICON_LANGUAGE)?),
     )?;
+    language_menu.append_items(&[&zh_cn, &zh_tw, &en, &ja, &es])?;
 
-    let quit_item = MenuItem::with_id(app, "quit", s.quit, true, None::<&str>)?;
+    let quit_item = IconMenuItem::with_id(
+        app,
+        "quit",
+        s.quit,
+        true,
+        Some(tray_icon(TRAY_ICON_QUIT)?),
+        None::<&str>,
+    )?;
     Menu::with_items(
         app,
         &[
@@ -318,7 +368,6 @@ fn build_tray_menu<R: tauri::Runtime>(
         ],
     )
 }
-
 fn refresh_tray(app: &AppHandle, core: &AppCore) {
     let language = core.language();
     let Ok(menu) = build_tray_menu(app, &language, core.show_guides(), &core.theme()) else {
@@ -467,4 +516,40 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running screen-splitter");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRAY_ICONS: &[&[u8]] = &[
+        TRAY_ICON_VERSION,
+        TRAY_ICON_SETTINGS,
+        TRAY_ICON_GUIDES,
+        TRAY_ICON_THEME,
+        TRAY_ICON_THEME_DARK,
+        TRAY_ICON_THEME_LIGHT,
+        TRAY_ICON_LANGUAGE,
+        TRAY_ICON_LANG_ZH_CN,
+        TRAY_ICON_LANG_ZH_TW,
+        TRAY_ICON_LANG_EN,
+        TRAY_ICON_LANG_JA,
+        TRAY_ICON_LANG_ES,
+        TRAY_ICON_QUIT,
+    ];
+
+    #[test]
+    fn tray_icons_decode_as_32px_rgba() {
+        for bytes in TRAY_ICONS {
+            let image = Image::from_bytes(bytes).expect("embedded tray icon should decode");
+            assert_eq!((image.width(), image.height()), (32, 32));
+            assert_eq!(image.rgba().len(), 32 * 32 * 4);
+        }
+    }
+
+    #[test]
+    fn checked_label_marks_active_items_only() {
+        assert_eq!(checked_label("English", false), "English");
+        assert_eq!(checked_label("English", true), "English  ✓");
+    }
 }
