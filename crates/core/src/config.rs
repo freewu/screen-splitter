@@ -15,8 +15,10 @@ use crate::model::Layout;
 pub struct MonitorConfig {
     #[serde(flatten)]
     pub layout: Layout,
-    #[serde(default = "default_true")]
-    pub enabled: bool,
+    /// Explicit split on/off override. `None` follows the default:
+    /// the primary monitor is enabled, other monitors are disabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
     #[serde(default = "default_true")]
     pub show_guides: bool,
 }
@@ -25,7 +27,7 @@ impl MonitorConfig {
     pub fn new(layout: Layout) -> Self {
         Self {
             layout,
-            enabled: true,
+            enabled: None,
             show_guides: true,
         }
     }
@@ -189,7 +191,7 @@ mod tests {
                             count: 3,
                             ratio: 0.55,
                         },
-                        enabled: true,
+                        enabled: Some(true),
                         show_guides: false,
                     },
                 );
@@ -202,7 +204,7 @@ mod tests {
         let mon = &reloaded.snapshot().monitors["mon-1"];
         assert_eq!(mon.layout.kind, "columns");
         assert_eq!(mon.layout.count, 3);
-        assert!(mon.enabled);
+        assert_eq!(mon.enabled, Some(true));
         assert!(!mon.show_guides);
         let _ = fs::remove_dir_all(&dir);
     }

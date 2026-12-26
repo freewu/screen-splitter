@@ -137,7 +137,7 @@
       const summary = m.enabled === false
         ? '已关闭分屏'
         : (TYPE_NAMES[m.layout.type] || m.layout.type) + ' ' + m.layout.count + ' 块' +
-          (m.show_guides === false ? ' · 无虚线' : '');
+          (m.showGuides === false ? ' · 无虚线' : '');
       const sub = el('span', 'tab-sub', m.bounds.w + '×' + m.bounds.h + ' · ' + summary);
       btn.classList.toggle('off', m.enabled === false);
       btn.appendChild(title);
@@ -192,7 +192,7 @@
     const enabled = m.enabled !== false;
     $('monitorEnabled').checked = enabled;
     $('monitorEnabled').disabled = false;
-    $('monitorGuides').checked = m.show_guides !== false;
+    $('monitorGuides').checked = m.showGuides !== false;
     $('monitorGuides').disabled = !enabled;
     $('monitorGuides').closest('.switch').classList.toggle('disabled', !enabled);
     $('controls').classList.toggle('disabled', !enabled);
@@ -228,13 +228,13 @@
     const idx = state.monitors.findIndex((x) => x.id === m.id) + 1;
     if (m.enabled === false) {
       $('previewMeta').textContent = '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · 已关闭分屏';
-      empty.textContent = '此屏幕已关闭分屏，可在左侧开启「此屏幕使用分屏」';
+      empty.textContent = '此屏幕已关闭分屏，可在左侧打开「开启分屏」';
       empty.classList.remove('hidden');
       return;
     }
     $('previewMeta').textContent =
       '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · ' + m.zones.length + ' 块' +
-      (m.show_guides === false ? ' · 虚线已关' : '');
+      (m.showGuides === false ? ' · 虚线已关' : '');
     const totalW = m.rect.w || 1;
     const totalH = m.rect.h || 1;
     m.zones.forEach((z) => {
@@ -401,7 +401,7 @@
     try {
       const list = await invoke('set_monitor_enabled', { monitorId: m.id, enabled });
       applyMonitors(list);
-      toast(enabled ? '已开启此屏幕分屏' : '已关闭此屏幕分屏', 'ok');
+      toast(enabled ? '已开启分屏' : '已关闭分屏', 'ok');
     } catch (e) {
       ev.target.checked = !enabled;
       toast(errText(e), 'error');
@@ -414,7 +414,7 @@
     try {
       const list = await invoke('set_monitor_guides', { monitorId: m.id, enabled });
       applyMonitors(list);
-      toast(enabled ? '已在此屏幕显示分屏虚线' : '已隐藏此屏幕分屏虚线', 'ok');
+      toast(enabled ? '已显示虚线' : '已隐藏虚线', 'ok');
     } catch (e) {
       ev.target.checked = !enabled;
       toast(errText(e), 'error');

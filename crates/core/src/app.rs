@@ -36,20 +36,22 @@ impl AppCore {
         Ok(())
     }
 
-    fn monitor_config(cfg: &Config, monitor_id: &str) -> MonitorConfig {
-        if let Some(mc) = cfg.monitors.get(monitor_id) {
-            if let Ok(l) = layout::normalize(mc.layout.clone()) {
-                return MonitorConfig {
-                    layout: l,
-                    enabled: mc.enabled,
-                    show_guides: mc.show_guides,
-                };
-            }
-        }
-        MonitorConfig::new(
-            layout::normalize(cfg.default_layout.clone())
-                .unwrap_or_else(|_| layout::default_layout()),
-        )
+    fn monitor_config(cfg: &Config, monitor: &Monitor) -> MonitorConfig {
+        let fallback = layout::normalize(cfg.default_layout.clone())
+            .unwrap_or_else(|_| layout::default_layout());
+        let mut mc = cfg
+            .monitors
+            .get(&monitor.id)
+            .cloned()
+            .unwrap_or_else(|| MonitorConfig::new(fallback.clone()));
+        mc.layout = layout::normalize(mc.layout).unwrap_or(fallback);
+        mc
+    }
+
+    /// Split is enabled by default only on the primary monitor; other monitors
+    /// stay disabled until the user turns them on. An explicit config value wins.
+    fn monitor_enabled(mc: &MonitorConfig, monitor: &Monitor) -> bool {
+        mc.enabled.unwrap_or(monitor.primary)
     }
 
     fn build_monitors(&self, cfg: &Config) -> Result<Vec<MonitorState>, String> {
@@ -57,8 +59,9 @@ impl AppCore {
         Ok(monitors
             .into_iter()
             .map(|m| {
-                let mc = Self::monitor_config(cfg, &m.id);
-                let zones = if mc.enabled {
+                let mc = Self::monitor_config(cfg, &m);
+                let enabled = Self::monitor_enabled(&mc, &m);
+                let zones = if enabled {
                     layout::zones(&mc.layout, m.rect)
                 } else {
                     Vec::new()
@@ -67,7 +70,7 @@ impl AppCore {
                     monitor: m,
                     layout: mc.layout,
                     zones,
-                    enabled: mc.enabled,
+                    enabled,
                     show_guides: mc.show_guides,
                 }
             })
@@ -153,7 +156,7 @@ impl AppCore {
         }
         self.cfg.update(|c| {
             let mut entry = Self::upsert_monitor(c, monitor_id);
-            entry.enabled = enabled;
+            entry.enabled = Some(enabled);
             c.monitors.insert(monitor_id.to_string(), entry);
             Ok(())
         })?;
@@ -282,8 +285,8 @@ impl AppCore {
             .find(|m| m.id == monitor_id)
             .ok_or_else(|| format!("未找到屏幕: {monitor_id}"))?;
         let cfg = self.cfg.snapshot();
-        let mc = Self::monitor_config(&cfg, &target.id);
-        if !mc.enabled {
+        let mc = Self::monitor_config(&cfg, target);
+        if !Self::monitor_enabled(&mc, target) {
             return Err("该屏幕已关闭分屏".into());
         }
         let zones = layout::zones(&mc.layout, target.rect);
@@ -327,8 +330,8 @@ impl AppCore {
                 if !m.bounds.contains(px, py) && !m.rect.contains(px, py) {
                     continue;
                 }
-                let mc = Self::monitor_config(&cfg, &m.id);
-                if !mc.enabled {
+                let mc = Self::monitor_config(&cfg, m);
+                if !Self::monitor_enabled(&mc, m) {
                     continue;
                 }
                 let zones = layout::zones(&mc.layout, m.rect);
@@ -667,9 +670,14 @@ mod tests {
             let st = app.monitor_states().unwrap();
             assert_eq!(st.len(), 2);
             assert!(st[0].monitor.primary);
+            // 主屏默认开启分屏，其他屏幕默认关闭。
+            assert!(st[0].enabled);
+            assert!(!st[1].enabled);
+            assert!(st[1].zones.is_empty());
             // Default layout is shared by both monitors until overridden.
             assert_eq!(st[0].layout, st[1].layout);
 
+            app.set_monitor_enabled("m2", true).unwrap();
             app.set_layout(
                 "m2",
                 Layout {
@@ -713,6 +721,14 @@ mod tests {
                     snaps: snaps.clone(),
                 }),
             );
+            // 主屏默认开启分屏，副屏默认关闭。
+            let st = app.monitor_states().unwrap();
+            assert!(st[0].enabled);
+            assert!(!st[1].enabled);
+            assert!(st[1].zones.is_empty());
+
+            let st = app.set_monitor_enabled("m2", true).unwrap();
+            assert!(st[1].enabled);
             app.set_layout(
                 "m2",
                 Layout {
