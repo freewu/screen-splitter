@@ -56,6 +56,30 @@ fn snap_window(
 }
 
 #[tauri::command]
+fn set_monitor_enabled(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    monitor_id: String,
+    enabled: bool,
+) -> Result<Vec<MonitorState>, String> {
+    let res = core.set_monitor_enabled(&monitor_id, enabled)?;
+    guides::sync(&app, &core);
+    Ok(res)
+}
+
+#[tauri::command]
+fn set_monitor_guides(
+    app: AppHandle,
+    core: TauriState<'_, Arc<AppCore>>,
+    monitor_id: String,
+    enabled: bool,
+) -> Result<Vec<MonitorState>, String> {
+    let res = core.set_monitor_guides(&monitor_id, enabled)?;
+    guides::sync(&app, &core);
+    Ok(res)
+}
+
+#[tauri::command]
 fn set_snap_on_drag(core: TauriState<'_, Arc<AppCore>>, enabled: bool) -> Result<(), String> {
     core.set_snap_on_drag(enabled)
 }
@@ -111,6 +135,8 @@ pub fn run() {
                 ConfigStore::load(default_path()),
                 create_backend(),
             ));
+            // Register managed state before any window/webview can invoke commands.
+            app.manage(Arc::clone(&core));
             let _ = core.start_drag_watch();
             let flash_handle = app.handle().clone();
             core.set_guide_hook(move |monitor, zone| {
@@ -124,7 +150,6 @@ pub fn run() {
             });
             let show_guides = core.show_guides();
             guides::sync(app.handle(), &core);
-            app.manage(core);
 
             let open_item = MenuItem::with_id(app, "open", "打开设置面板", true, None::<&str>)?;
             let guides_item = CheckMenuItem::with_id(
@@ -187,6 +212,8 @@ pub fn run() {
             get_state,
             get_windows,
             set_layout,
+            set_monitor_enabled,
+            set_monitor_guides,
             apply_all,
             snap_window,
             set_snap_on_drag,

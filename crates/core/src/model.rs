@@ -81,6 +81,16 @@ pub struct MonitorState {
     pub monitor: Monitor,
     pub layout: Layout,
     pub zones: Vec<Zone>,
+    /// Whether split zones are enabled on this monitor.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Whether the dashed guides are shown on this monitor (global switch still applies).
+    #[serde(default = "default_true")]
+    pub show_guides: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

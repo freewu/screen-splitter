@@ -97,8 +97,12 @@
       const title = el('span', 'tab-title');
       title.appendChild(document.createTextNode('屏幕 ' + (i + 1)));
       if (m.primary) title.appendChild(el('span', 'primary-tag', '主屏'));
-      const sub = el('span', 'tab-sub',
-        m.bounds.w + '×' + m.bounds.h + ' · ' + (TYPE_NAMES[m.layout.type] || m.layout.type) + ' ' + m.layout.count + ' 块');
+      const summary = m.enabled === false
+        ? '已关闭分屏'
+        : (TYPE_NAMES[m.layout.type] || m.layout.type) + ' ' + m.layout.count + ' 块' +
+          (m.show_guides === false ? ' · 无虚线' : '');
+      const sub = el('span', 'tab-sub', m.bounds.w + '×' + m.bounds.h + ' · ' + summary);
+      btn.classList.toggle('off', m.enabled === false);
       btn.appendChild(title);
       btn.appendChild(sub);
 
@@ -137,14 +141,28 @@
     const m = currentMonitor();
     const typeBtns = $('typeButtons').querySelectorAll('.seg-btn');
     if (!m) {
+      $('monitorEnabled').checked = false;
+      $('monitorEnabled').disabled = true;
+      $('monitorGuides').checked = false;
+      $('monitorGuides').disabled = true;
+      $('controls').classList.add('disabled');
       $('countRange').disabled = true;
       $('ratioRange').disabled = true;
       $('applyAllBtn').disabled = true;
+      typeBtns.forEach((b) => (b.disabled = true));
       return;
     }
-    $('countRange').disabled = false;
-    $('ratioRange').disabled = false;
-    $('applyAllBtn').disabled = false;
+    const enabled = m.enabled !== false;
+    $('monitorEnabled').checked = enabled;
+    $('monitorEnabled').disabled = false;
+    $('monitorGuides').checked = m.show_guides !== false;
+    $('monitorGuides').disabled = !enabled;
+    $('monitorGuides').closest('.switch').classList.toggle('disabled', !enabled);
+    $('controls').classList.toggle('disabled', !enabled);
+    typeBtns.forEach((b) => (b.disabled = !enabled));
+    $('countRange').disabled = !enabled;
+    $('ratioRange').disabled = !enabled;
+    $('applyAllBtn').disabled = !enabled;
     const l = m.layout;
     typeBtns.forEach((b) => b.classList.toggle('active', b.dataset.type === l.type));
     $('countRange').value = String(l.count);
@@ -171,8 +189,15 @@
     empty.classList.add('hidden');
     preview.style.aspectRatio = m.rect.w + ' / ' + m.rect.h;
     const idx = state.monitors.findIndex((x) => x.id === m.id) + 1;
+    if (m.enabled === false) {
+      $('previewMeta').textContent = '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · 已关闭分屏';
+      empty.textContent = '此屏幕已关闭分屏，可在左侧开启「此屏幕使用分屏」';
+      empty.classList.remove('hidden');
+      return;
+    }
     $('previewMeta').textContent =
-      '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · ' + m.zones.length + ' 块';
+      '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · ' + m.zones.length + ' 块' +
+      (m.show_guides === false ? ' · 虚线已关' : '');
     const totalW = m.rect.w || 1;
     const totalH = m.rect.h || 1;
     m.zones.forEach((z) => {
@@ -266,6 +291,18 @@
     }
   }
 
+  function applyMonitors(list) {
+    if (!Array.isArray(list)) return;
+    state.monitors = list;
+    if (!state.monitors.some((x) => x.id === state.selectedMonitor)) {
+      const pm = primaryMonitor();
+      state.selectedMonitor = pm ? pm.id : null;
+    }
+    renderTabs();
+    syncControls();
+    renderPreview();
+  }
+
   async function reloadState() {
     try {
       const st = await invoke('get_state');
@@ -314,6 +351,33 @@
     scheduleLayout(false);
   });
   $('applyAllBtn').addEventListener('click', () => { void applyAll(); });
+
+  $('monitorEnabled').addEventListener('change', async (ev) => {
+    const m = currentMonitor();
+    if (!m) return;
+    const enabled = !!ev.target.checked;
+    try {
+      const list = await invoke('set_monitor_enabled', { monitorId: m.id, enabled });
+      applyMonitors(list);
+      toast(enabled ? '已开启此屏幕分屏' : '已关闭此屏幕分屏', 'ok');
+    } catch (e) {
+      ev.target.checked = !enabled;
+      toast(errText(e), 'error');
+    }
+  });
+  $('monitorGuides').addEventListener('change', async (ev) => {
+    const m = currentMonitor();
+    if (!m) return;
+    const enabled = !!ev.target.checked;
+    try {
+      const list = await invoke('set_monitor_guides', { monitorId: m.id, enabled });
+      applyMonitors(list);
+      toast(enabled ? '已在此屏幕显示分屏虚线' : '已隐藏此屏幕分屏虚线', 'ok');
+    } catch (e) {
+      ev.target.checked = !enabled;
+      toast(errText(e), 'error');
+    }
+  });
 
   $('guidesToggle').addEventListener('change', async (ev) => {
     const enabled = !!ev.target.checked;

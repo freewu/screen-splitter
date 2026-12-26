@@ -360,6 +360,8 @@ pub fn monitor_state(monitor: Monitor, layout: Layout) -> MonitorState {
         monitor,
         layout,
         zones,
+        enabled: true,
+        show_guides: true,
     }
 }
 

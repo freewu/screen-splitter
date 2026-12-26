@@ -45,7 +45,20 @@
 
       <div id="monitorTabs" class="tabs"></div>
 
-      <div class="controls">
+      <div class="monitor-toggles">
+        <label class="switch small" title="关闭后该屏幕不参与分屏，也不会吸附窗口">
+          <input type="checkbox" id="monitorEnabled">
+          <span class="track"></span>
+          <span class="switch-label">此屏幕使用分屏</span>
+        </label>
+        <label class="switch small" title="只控制当前屏幕是否在桌面上显示分屏虚线">
+          <input type="checkbox" id="monitorGuides">
+          <span class="track"></span>
+          <span class="switch-label">此屏幕显示虚线</span>
+        </label>
+      </div>
+
+      <div class="controls" id="controls">
         <div class="control">
           <label>分屏方式</label>
           <div id="typeButtons" class="segmented"></div>

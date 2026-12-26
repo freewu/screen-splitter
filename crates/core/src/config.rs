@@ -9,6 +9,28 @@ use serde::{Deserialize, Serialize};
 use crate::layout;
 use crate::model::Layout;
 
+/// Per-monitor overrides: split layout plus per-monitor switches.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorConfig {
+    #[serde(flatten)]
+    pub layout: Layout,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub show_guides: bool,
+}
+
+impl MonitorConfig {
+    pub fn new(layout: Layout) -> Self {
+        Self {
+            layout,
+            enabled: true,
+            show_guides: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
@@ -19,7 +41,7 @@ pub struct Config {
     #[serde(default = "layout::default_layout")]
     pub default_layout: Layout,
     #[serde(default)]
-    pub monitors: BTreeMap<String, Layout>,
+    pub monitors: BTreeMap<String, MonitorConfig>,
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub hide_hint: bool,
     /// Draw the current split zones as dashed outlines directly on the screen.
@@ -58,7 +80,12 @@ impl Config {
         self.monitors = self
             .monitors
             .into_iter()
-            .filter_map(|(id, l)| layout::normalize(l).ok().map(|l| (id, l)))
+            .filter_map(|(id, mut mc)| {
+                layout::normalize(mc.layout.clone()).ok().map(|l| {
+                    mc.layout = l;
+                    (id, mc)
+                })
+            })
             .collect();
         self
     }
@@ -108,8 +135,8 @@ impl ConfigStore {
         let mut next = guard.clone();
         f(&mut next)?;
         next.default_layout = layout::normalize(next.default_layout)?;
-        for l in next.monitors.values_mut() {
-            *l = layout::normalize(l.clone())?;
+        for mc in next.monitors.values_mut() {
+            mc.layout = layout::normalize(mc.layout.clone())?;
         }
         save(&self.path, &next)?;
         *guard = next;
@@ -156,10 +183,14 @@ mod tests {
                 cfg.snap_on_drag = false;
                 cfg.monitors.insert(
                     "mon-1".into(),
-                    Layout {
-                        kind: "columns".into(),
-                        count: 3,
-                        ratio: 0.55,
+                    MonitorConfig {
+                        layout: Layout {
+                            kind: "columns".into(),
+                            count: 3,
+                            ratio: 0.55,
+                        },
+                        enabled: true,
+                        show_guides: false,
                     },
                 );
                 Ok(())
@@ -168,8 +199,11 @@ mod tests {
 
         let reloaded = ConfigStore::load(path);
         assert!(!reloaded.snapshot().snap_on_drag);
-        assert_eq!(reloaded.snapshot().monitors["mon-1"].kind, "columns");
-        assert_eq!(reloaded.snapshot().monitors["mon-1"].count, 3);
+        let mon = &reloaded.snapshot().monitors["mon-1"];
+        assert_eq!(mon.layout.kind, "columns");
+        assert_eq!(mon.layout.count, 3);
+        assert!(mon.enabled);
+        assert!(!mon.show_guides);
         let _ = fs::remove_dir_all(&dir);
     }
 

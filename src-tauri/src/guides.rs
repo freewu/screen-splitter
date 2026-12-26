@@ -61,7 +61,7 @@ pub fn payload_for(monitors: &[MonitorState], show: bool) -> GuidePayload {
             monitor: m.monitor.id.clone(),
             zones: Vec::new(),
         };
-        if show {
+        if show && m.enabled && m.show_guides {
             entry.zones = m
                 .zones
                 .iter()
@@ -120,7 +120,7 @@ pub fn sync(app: &AppHandle, core: &AppCore) {
             m.monitor.bounds.w.max(1) as u32,
             m.monitor.bounds.h.max(1) as u32,
         )));
-        if show {
+        if show && m.enabled && m.show_guides {
             let _ = win.show();
         } else {
             let _ = win.hide();

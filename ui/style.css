@@ -55,6 +55,22 @@ button, input { font: inherit; color: inherit; }
 .switch input:checked + .track { background: linear-gradient(135deg, var(--accent-2), var(--accent)); }
 .switch input:checked + .track::after { transform: translateX(16px); background: #fff; }
 .switch-label { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+/* per-monitor toggles */
+.monitor-toggles {
+  display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+  padding: 9px 12px; margin-bottom: 14px;
+  border: 1px solid var(--border-soft); border-radius: 10px;
+  background: rgba(255,255,255,.018);
+}
+.switch.small .track { width: 30px; height: 18px; }
+.switch.small .track::after { top: 2px; left: 2px; width: 14px; height: 14px; }
+.switch.small input:checked + .track::after { transform: translateX(12px); }
+.switch.small .switch-label { font-size: 12.5px; }
+.switch input:disabled + .track { opacity: .35; }
+.switch.disabled { opacity: .45; cursor: not-allowed; }
+
+.controls.disabled { opacity: .45; pointer-events: none; }
 .switch input:disabled + .track { opacity: .45; }
 
 .btn {

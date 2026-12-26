@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::config::{Config, ConfigStore};
+use crate::config::{Config, ConfigStore, MonitorConfig};
 use crate::layout;
 use crate::model::{ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State, WindowsResponse};
 use crate::platform::{Backend, DragEvent, PERM_OK};
@@ -36,13 +36,20 @@ impl AppCore {
         Ok(())
     }
 
-    fn layout_for(cfg: &Config, monitor_id: &str) -> Layout {
-        if let Some(l) = cfg.monitors.get(monitor_id) {
-            if let Ok(n) = layout::normalize(l.clone()) {
-                return n;
+    fn monitor_config(cfg: &Config, monitor_id: &str) -> MonitorConfig {
+        if let Some(mc) = cfg.monitors.get(monitor_id) {
+            if let Ok(l) = layout::normalize(mc.layout.clone()) {
+                return MonitorConfig {
+                    layout: l,
+                    enabled: mc.enabled,
+                    show_guides: mc.show_guides,
+                };
             }
         }
-        layout::normalize(cfg.default_layout.clone()).unwrap_or_else(|_| layout::default_layout())
+        MonitorConfig::new(
+            layout::normalize(cfg.default_layout.clone())
+                .unwrap_or_else(|_| layout::default_layout()),
+        )
     }
 
     fn build_monitors(&self, cfg: &Config) -> Result<Vec<MonitorState>, String> {
@@ -50,10 +57,30 @@ impl AppCore {
         Ok(monitors
             .into_iter()
             .map(|m| {
-                let l = Self::layout_for(cfg, &m.id);
-                layout::monitor_state(m, l)
+                let mc = Self::monitor_config(cfg, &m.id);
+                let zones = if mc.enabled {
+                    layout::zones(&mc.layout, m.rect)
+                } else {
+                    Vec::new()
+                };
+                MonitorState {
+                    monitor: m,
+                    layout: mc.layout,
+                    zones,
+                    enabled: mc.enabled,
+                    show_guides: mc.show_guides,
+                }
             })
             .collect())
+    }
+
+    fn upsert_monitor(cfg: &mut Config, monitor_id: &str) -> MonitorConfig {
+        let def = layout::normalize(cfg.default_layout.clone())
+            .unwrap_or_else(|_| layout::default_layout());
+        cfg.monitors
+            .entry(monitor_id.to_string())
+            .or_insert_with(|| MonitorConfig::new(def))
+            .clone()
     }
 
     pub fn state(&self) -> State {
@@ -103,7 +130,9 @@ impl AppCore {
         }
         let nl = layout::normalize(l)?;
         self.cfg.update(|c| {
-            c.monitors.insert(monitor_id.to_string(), nl.clone());
+            let mut entry = Self::upsert_monitor(c, monitor_id);
+            entry.layout = nl.clone();
+            c.monitors.insert(monitor_id.to_string(), entry);
             Ok(())
         })?;
         let cfg = self.cfg.snapshot();
@@ -111,6 +140,42 @@ impl AppCore {
             .into_iter()
             .find(|m| m.monitor.id == monitor_id)
             .ok_or_else(|| format!("未找到屏幕: {monitor_id}"))
+    }
+
+    /// Enable/disable split zones on a single monitor.
+    pub fn set_monitor_enabled(
+        &self,
+        monitor_id: &str,
+        enabled: bool,
+    ) -> Result<Vec<MonitorState>, String> {
+        if monitor_id.is_empty() {
+            return Err("缺少屏幕标识".into());
+        }
+        self.cfg.update(|c| {
+            let mut entry = Self::upsert_monitor(c, monitor_id);
+            entry.enabled = enabled;
+            c.monitors.insert(monitor_id.to_string(), entry);
+            Ok(())
+        })?;
+        self.monitor_states()
+    }
+
+    /// Show/hide the dashed guides on a single monitor.
+    pub fn set_monitor_guides(
+        &self,
+        monitor_id: &str,
+        enabled: bool,
+    ) -> Result<Vec<MonitorState>, String> {
+        if monitor_id.is_empty() {
+            return Err("缺少屏幕标识".into());
+        }
+        self.cfg.update(|c| {
+            let mut entry = Self::upsert_monitor(c, monitor_id);
+            entry.show_guides = enabled;
+            c.monitors.insert(monitor_id.to_string(), entry);
+            Ok(())
+        })?;
+        self.monitor_states()
     }
 
     pub fn apply_all(&self, l: Layout) -> Result<ApplyAllResponse, String> {
@@ -217,8 +282,11 @@ impl AppCore {
             .find(|m| m.id == monitor_id)
             .ok_or_else(|| format!("未找到屏幕: {monitor_id}"))?;
         let cfg = self.cfg.snapshot();
-        let l = Self::layout_for(&cfg, &target.id);
-        let zones = layout::zones(&l, target.rect);
+        let mc = Self::monitor_config(&cfg, &target.id);
+        if !mc.enabled {
+            return Err("该屏幕已关闭分屏".into());
+        }
+        let zones = layout::zones(&mc.layout, target.rect);
         let zone = zones
             .get(zone_index)
             .ok_or_else(|| format!("分屏序号超出范围: {zone_index}"))?;
@@ -259,8 +327,11 @@ impl AppCore {
                 if !m.bounds.contains(px, py) && !m.rect.contains(px, py) {
                     continue;
                 }
-                let l = Self::layout_for(&cfg, &m.id);
-                let zones = layout::zones(&l, m.rect);
+                let mc = Self::monitor_config(&cfg, &m.id);
+                if !mc.enabled {
+                    continue;
+                }
+                let zones = layout::zones(&mc.layout, m.rect);
                 let zi = layout::zone_at(&zones, px, py).or_else(|| {
                     // Pointer over taskbar / outside work area: clamp into the work area.
                     let cx = px.clamp(m.rect.x, m.rect.x + m.rect.w - 1);
@@ -510,76 +581,89 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    struct TwoMonitors {
+        snaps: SnapLog,
+    }
+
+    impl Backend for TwoMonitors {
+        fn name(&self) -> &'static str {
+            "mock-two"
+        }
+        fn monitors(&self) -> Result<Vec<Monitor>, String> {
+            Ok(vec![
+                Monitor {
+                    id: "m1".into(),
+                    name: "M1".into(),
+                    primary: true,
+                    rect: Rect {
+                        x: 0,
+                        y: 0,
+                        w: 1000,
+                        h: 500,
+                    },
+                    bounds: Rect {
+                        x: 0,
+                        y: 0,
+                        w: 1000,
+                        h: 500,
+                    },
+                    scale: 1.0,
+                },
+                Monitor {
+                    id: "m2".into(),
+                    name: "M2".into(),
+                    primary: false,
+                    rect: Rect {
+                        x: 1000,
+                        y: 0,
+                        w: 1280,
+                        h: 720,
+                    },
+                    bounds: Rect {
+                        x: 1000,
+                        y: 0,
+                        w: 1280,
+                        h: 720,
+                    },
+                    scale: 1.0,
+                },
+            ])
+        }
+        fn windows(&self) -> Result<Vec<WindowInfo>, String> {
+            Ok(Vec::new())
+        }
+        fn snap(&self, window_id: &str, rect: Rect) -> Result<(), String> {
+            self.snaps
+                .lock()
+                .unwrap()
+                .push((window_id.to_string(), rect));
+            Ok(())
+        }
+        fn watch_drag(&self, _cb: Box<dyn Fn(DragEvent) + Send + Sync>) {}
+        fn permission(&self) -> &'static str {
+            PERM_OK
+        }
+        fn request_permission(&self) {}
+        fn notice(&self) -> String {
+            String::new()
+        }
+        fn can_drag_snap(&self) -> bool {
+            true
+        }
+    }
+
     #[test]
     fn per_monitor_layouts_are_independent() {
-        struct TwoMonitors;
-        impl Backend for TwoMonitors {
-            fn name(&self) -> &'static str {
-                "mock-two"
-            }
-            fn monitors(&self) -> Result<Vec<Monitor>, String> {
-                Ok(vec![
-                    Monitor {
-                        id: "m1".into(),
-                        name: "M1".into(),
-                        primary: true,
-                        rect: Rect {
-                            x: 0,
-                            y: 0,
-                            w: 1000,
-                            h: 500,
-                        },
-                        bounds: Rect {
-                            x: 0,
-                            y: 0,
-                            w: 1000,
-                            h: 500,
-                        },
-                        scale: 1.0,
-                    },
-                    Monitor {
-                        id: "m2".into(),
-                        name: "M2".into(),
-                        primary: false,
-                        rect: Rect {
-                            x: 1000,
-                            y: 0,
-                            w: 1280,
-                            h: 720,
-                        },
-                        bounds: Rect {
-                            x: 1000,
-                            y: 0,
-                            w: 1280,
-                            h: 720,
-                        },
-                        scale: 1.0,
-                    },
-                ])
-            }
-            fn windows(&self) -> Result<Vec<WindowInfo>, String> {
-                Ok(Vec::new())
-            }
-            fn snap(&self, _window_id: &str, _rect: Rect) -> Result<(), String> {
-                Ok(())
-            }
-            fn watch_drag(&self, _cb: Box<dyn Fn(DragEvent) + Send + Sync>) {}
-            fn permission(&self) -> &'static str {
-                PERM_OK
-            }
-            fn request_permission(&self) {}
-            fn notice(&self) -> String {
-                String::new()
-            }
-            fn can_drag_snap(&self) -> bool {
-                true
-            }
-        }
-
         let (store, dir) = temp_store("two-monitors");
         let cfg_path = dir.join("config.json");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
         {
-            let app = AppCore::new(store, Box::new(TwoMonitors));
+            let app = AppCore::new(
+                store,
+                Box::new(TwoMonitors {
+                    snaps: snaps.clone(),
+                }),
+            );
             let st = app.monitor_states().unwrap();
             assert_eq!(st.len(), 2);
             assert!(st[0].monitor.primary);
@@ -603,12 +687,128 @@ mod tests {
             assert_eq!(st[1].zones.len(), 3);
         }
         // Per-monitor overrides survive a restart.
-        let app = AppCore::new(ConfigStore::load(cfg_path), Box::new(TwoMonitors));
+        let app = AppCore::new(
+            ConfigStore::load(cfg_path),
+            Box::new(TwoMonitors {
+                snaps: snaps.clone(),
+            }),
+        );
         let st = app.monitor_states().unwrap();
         assert_eq!(st[0].layout.count, 4);
         assert_eq!(st[1].layout.kind, "rows");
         assert_eq!(st[1].layout.count, 3);
         assert_eq!(st[1].layout.ratio, 0.7);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn monitor_toggles_control_zones_guides_and_drag() {
+        let (store, dir) = temp_store("monitor-toggles");
+        let cfg_path = dir.join("config.json");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        {
+            let app = AppCore::new(
+                store,
+                Box::new(TwoMonitors {
+                    snaps: snaps.clone(),
+                }),
+            );
+            app.set_layout(
+                "m2",
+                Layout {
+                    kind: "rows".into(),
+                    count: 3,
+                    ratio: 0.6,
+                },
+            )
+            .unwrap();
+
+            // Per-monitor guides switch only affects that monitor.
+            let st = app.set_monitor_guides("m2", false).unwrap();
+            assert!(st[0].show_guides);
+            assert!(!st[1].show_guides);
+            assert_eq!(st[1].zones.len(), 3);
+
+            // Disabling split clears zones but keeps layout settings.
+            let st = app.set_monitor_enabled("m2", false).unwrap();
+            assert!(st[0].enabled);
+            assert!(!st[1].enabled);
+            assert!(st[1].zones.is_empty());
+            assert_eq!(st[1].layout.count, 3);
+
+            // Dragging over a disabled monitor does not snap.
+            app.handle_drag(DragEvent {
+                window_id: "w-m2".into(),
+                rect: Rect {
+                    x: 1200,
+                    y: 100,
+                    w: 200,
+                    h: 100,
+                },
+                cursor: Some((1200, 100)),
+            });
+            assert!(snaps.lock().unwrap().is_empty());
+
+            // Dragging over the enabled monitor still snaps.
+            app.handle_drag(DragEvent {
+                window_id: "w-m1".into(),
+                rect: Rect {
+                    x: 250,
+                    y: 100,
+                    w: 100,
+                    h: 100,
+                },
+                cursor: Some((300, 150)),
+            });
+            assert!(!snaps.lock().unwrap().is_empty());
+
+            // Re-enabling resumes snapping on that monitor using its own layout.
+            app.set_monitor_enabled("m2", true).unwrap();
+            app.handle_drag(DragEvent {
+                window_id: "w-m2b".into(),
+                rect: Rect {
+                    x: 1200,
+                    y: 100,
+                    w: 200,
+                    h: 100,
+                },
+                cursor: Some((1200, 100)),
+            });
+            let log = snaps.lock().unwrap();
+            let (_, rect) = log.last().unwrap();
+            assert_eq!(
+                *rect,
+                Rect {
+                    x: 1000,
+                    y: 0,
+                    w: 1280,
+                    h: 240
+                }
+            );
+        }
+
+        // Disable/guides flags persist across restarts.
+        {
+            let app = AppCore::new(
+                ConfigStore::load(cfg_path.clone()),
+                Box::new(TwoMonitors {
+                    snaps: snaps.clone(),
+                }),
+            );
+            app.set_monitor_enabled("m2", false).unwrap();
+        }
+        let app = AppCore::new(
+            ConfigStore::load(cfg_path),
+            Box::new(TwoMonitors {
+                snaps: snaps.clone(),
+            }),
+        );
+        let st = app.monitor_states().unwrap();
+        assert!(!st[1].enabled);
+        assert!(!st[1].show_guides);
+        assert!(st[1].zones.is_empty());
+        assert_eq!(st[1].layout.count, 3);
+        assert!(st[0].enabled && st[0].show_guides);
         let _ = fs::remove_dir_all(&dir);
     }
 
