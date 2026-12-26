@@ -133,6 +133,12 @@ impl LinuxBackend {
     }
 }
 
+impl Default for LinuxBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 fn intern_atom(conn: &RustConnection, name: &str) -> Option<Atom> {
     conn.intern_atom(false, name.as_bytes())
         .ok()?
@@ -328,7 +334,7 @@ impl X11State {
             .and_then(|v| v.first().copied())
             .unwrap_or(0) as usize;
         let mut out = Vec::new();
-        for chunk in vals.chunks_exact(4) {
+        for chunk in vals.as_chunks::<4>().0 {
             let r = Rect {
                 x: chunk[0] as i32,
                 y: chunk[1] as i32,
@@ -489,7 +495,7 @@ impl X11State {
             ch = rect.h;
         }
         // gravity=Static(0) | flags all (0x0F<<8) | source=pager (2<<12)
-        let data0: u32 = 0 | (0x0F << 8) | (2 << 12);
+        let data0: u32 = (0x0F << 8) | (2 << 12);
         let data = [data0, cx as u32, cy as u32, cw as u32, ch as u32];
         let type_atom = self.atom("_NET_MOVERESIZE_WINDOW");
         let ev = ClientMessageEvent::new(32, win, type_atom, data);
