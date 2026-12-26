@@ -511,6 +511,108 @@ mod tests {
     }
 
     #[test]
+    fn per_monitor_layouts_are_independent() {
+        struct TwoMonitors;
+        impl Backend for TwoMonitors {
+            fn name(&self) -> &'static str {
+                "mock-two"
+            }
+            fn monitors(&self) -> Result<Vec<Monitor>, String> {
+                Ok(vec![
+                    Monitor {
+                        id: "m1".into(),
+                        name: "M1".into(),
+                        primary: true,
+                        rect: Rect {
+                            x: 0,
+                            y: 0,
+                            w: 1000,
+                            h: 500,
+                        },
+                        bounds: Rect {
+                            x: 0,
+                            y: 0,
+                            w: 1000,
+                            h: 500,
+                        },
+                        scale: 1.0,
+                    },
+                    Monitor {
+                        id: "m2".into(),
+                        name: "M2".into(),
+                        primary: false,
+                        rect: Rect {
+                            x: 1000,
+                            y: 0,
+                            w: 1280,
+                            h: 720,
+                        },
+                        bounds: Rect {
+                            x: 1000,
+                            y: 0,
+                            w: 1280,
+                            h: 720,
+                        },
+                        scale: 1.0,
+                    },
+                ])
+            }
+            fn windows(&self) -> Result<Vec<WindowInfo>, String> {
+                Ok(Vec::new())
+            }
+            fn snap(&self, _window_id: &str, _rect: Rect) -> Result<(), String> {
+                Ok(())
+            }
+            fn watch_drag(&self, _cb: Box<dyn Fn(DragEvent) + Send + Sync>) {}
+            fn permission(&self) -> &'static str {
+                PERM_OK
+            }
+            fn request_permission(&self) {}
+            fn notice(&self) -> String {
+                String::new()
+            }
+            fn can_drag_snap(&self) -> bool {
+                true
+            }
+        }
+
+        let (store, dir) = temp_store("two-monitors");
+        let cfg_path = dir.join("config.json");
+        {
+            let app = AppCore::new(store, Box::new(TwoMonitors));
+            let st = app.monitor_states().unwrap();
+            assert_eq!(st.len(), 2);
+            assert!(st[0].monitor.primary);
+            // Default layout is shared by both monitors until overridden.
+            assert_eq!(st[0].layout, st[1].layout);
+
+            app.set_layout(
+                "m2",
+                Layout {
+                    kind: "rows".into(),
+                    count: 3,
+                    ratio: 0.7,
+                },
+            )
+            .unwrap();
+            let st = app.monitor_states().unwrap();
+            assert_eq!(st[0].layout.count, 4);
+            assert_eq!(st[0].zones.len(), 4);
+            assert_eq!(st[1].layout.kind, "rows");
+            assert_eq!(st[1].layout.count, 3);
+            assert_eq!(st[1].zones.len(), 3);
+        }
+        // Per-monitor overrides survive a restart.
+        let app = AppCore::new(ConfigStore::load(cfg_path), Box::new(TwoMonitors));
+        let st = app.monitor_states().unwrap();
+        assert_eq!(st[0].layout.count, 4);
+        assert_eq!(st[1].layout.kind, "rows");
+        assert_eq!(st[1].layout.count, 3);
+        assert_eq!(st[1].layout.ratio, 0.7);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn guides_toggle_persists_and_reports_state() {
         let (store, dir) = temp_store("guides");
         let app = AppCore::new(

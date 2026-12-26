@@ -16,6 +16,7 @@
     ['main-bottom', '主下'],
   ];
   const NEEDS_RATIO = new Set(['main-left', 'main-right', 'main-top', 'main-bottom']);
+  const TYPE_NAMES = Object.fromEntries(TYPE_LABELS);
 
   const state = {
     version: '',
@@ -46,9 +47,13 @@
     return n;
   }
 
+  function primaryMonitor() {
+    return state.monitors.find((m) => m.primary) || state.monitors[0] || null;
+  }
+
   function currentMonitor() {
     if (!state.monitors.length) return null;
-    return state.monitors.find((m) => m.id === state.selectedMonitor) || state.monitors[0];
+    return state.monitors.find((m) => m.id === state.selectedMonitor) || primaryMonitor();
   }
 
   // ---------- rendering ----------
@@ -82,15 +87,25 @@
     const wrap = $('monitorTabs');
     wrap.textContent = '';
     state.monitors.forEach((m, i) => {
-      const btn = el('button', 'tab' + (m.id === state.selectedMonitor ? ' active' : ''));
+      const active = m.id === state.selectedMonitor;
+      const btn = el('button', 'tab' + (active ? ' active' : ''));
       btn.type = 'button';
-      const label = '屏幕 ' + (i + 1) + ' · ' + m.bounds.w + '×' + m.bounds.h + ' · ' + m.layout.count + '块';
-      btn.appendChild(document.createTextNode(label));
-      if (m.primary) {
-        btn.appendChild(el('span', 'primary-tag', '主屏'));
-      }
+      btn.dataset.monitor = m.id;
+      btn.title = (m.name ? m.name + ' · ' : '') +
+        m.bounds.w + '×' + m.bounds.h + ' · ' + (TYPE_NAMES[m.layout.type] || m.layout.type) + ' ' + m.layout.count + ' 块';
+
+      const title = el('span', 'tab-title');
+      title.appendChild(document.createTextNode('屏幕 ' + (i + 1)));
+      if (m.primary) title.appendChild(el('span', 'primary-tag', '主屏'));
+      const sub = el('span', 'tab-sub',
+        m.bounds.w + '×' + m.bounds.h + ' · ' + (TYPE_NAMES[m.layout.type] || m.layout.type) + ' ' + m.layout.count + ' 块');
+      btn.appendChild(title);
+      btn.appendChild(sub);
+
       btn.addEventListener('click', () => {
         if (state.selectedMonitor === m.id) return;
+        // 切换前先把上一屏幕尚未提交的修改落盘，避免丢失或串到新屏幕。
+        flushPendingCommit();
         state.selectedMonitor = m.id;
         syncControls();
         renderTabs();
@@ -175,31 +190,48 @@
   // ---------- actions ----------
 
   let layoutTimer = null;
-  let layoutSeq = 0;
+  let pendingCommit = null;
 
   function scheduleLayout(immediate) {
-    clearTimeout(layoutTimer);
-    layoutTimer = setTimeout(() => { void commitLayout(); }, immediate ? 0 : 110);
-  }
-
-  async function commitLayout() {
     const m = currentMonitor();
     if (!m) return;
-    const seq = ++layoutSeq;
+    pendingCommit = {
+      monitorId: m.id,
+      layout: { type: m.layout.type, count: m.layout.count, ratio: m.layout.ratio },
+    };
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(() => {
+      const p = pendingCommit;
+      pendingCommit = null;
+      if (p) void commitLayout(p);
+    }, immediate ? 0 : 110);
+  }
+
+  function flushPendingCommit() {
+    clearTimeout(layoutTimer);
+    layoutTimer = null;
+    const p = pendingCommit;
+    pendingCommit = null;
+    if (p) void commitLayout(p);
+  }
+
+  async function commitLayout(payload) {
     try {
       const res = await invoke('set_layout', {
-        monitorId: m.id,
-        layout: { type: m.layout.type, count: m.layout.count, ratio: m.layout.ratio },
+        monitorId: payload.monitorId,
+        layout: payload.layout,
       });
-      if (seq !== layoutSeq) return;
-      const cur = state.monitors.find((x) => x.id === m.id);
+      const cur = state.monitors.find((x) => x.id === payload.monitorId);
       if (cur && res) {
         cur.layout = res.layout;
         cur.zones = res.zones;
       }
       renderTabs();
-      syncControls();
-      renderPreview();
+      // 只有该屏幕仍是当前标签页时才刷新左侧控件与右侧预览。
+      if (state.selectedMonitor === payload.monitorId) {
+        syncControls();
+        renderPreview();
+      }
     } catch (e) {
       toast(errText(e), 'error');
       void reloadState();
@@ -209,6 +241,8 @@
   async function applyAll() {
     const m = currentMonitor();
     if (!m) return;
+    clearTimeout(layoutTimer);
+    pendingCommit = null;
     const btn = $('applyAllBtn');
     btn.disabled = true;
     try {
@@ -218,7 +252,8 @@
       if (res.monitors) state.monitors = res.monitors;
       if (res.defaultLayout) state.defaultLayout = res.defaultLayout;
       if (!state.monitors.some((x) => x.id === state.selectedMonitor)) {
-        state.selectedMonitor = state.monitors.length ? state.monitors[0].id : null;
+        const pm = primaryMonitor();
+        state.selectedMonitor = pm ? pm.id : null;
       }
       renderTabs();
       syncControls();
@@ -244,7 +279,9 @@
       state.canDragSnap = st.canDragSnap !== false;
       state.showGuides = st.showGuides !== false;
       if (!state.monitors.some((m) => m.id === state.selectedMonitor)) {
-        state.selectedMonitor = state.monitors.length ? state.monitors[0].id : null;
+        // 默认展示主屏幕。
+        const pm = primaryMonitor();
+        state.selectedMonitor = pm ? pm.id : null;
       }
       $('snapToggle').checked = state.snapOnDrag;
       $('guidesToggle').checked = state.showGuides;
@@ -338,6 +375,7 @@
     const now = Date.now();
     if (now - lastRefresh > 1200) {
       lastRefresh = now;
+      flushPendingCommit();
       void reloadState();
     }
   }
