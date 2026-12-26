@@ -9,7 +9,7 @@
 #        just website    (preview the docs/ website at http://127.0.0.1:4173)
 #        just VERSION=1.2.3 release  (custom version stamp)
 
-version := env("VERSION", `git describe --tags --dirty 2>/dev/null || echo 0.1.0`)
+version := env("VERSION", `git describe --tags --dirty 2>/dev/null || echo 1.0.0`)
 os_name := os()
 arch_name := arch()
 exe := if os_name == "windows" { ".exe" } else { "" }
