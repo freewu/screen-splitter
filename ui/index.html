@@ -36,10 +36,10 @@
     <button id="grantBtn" class="btn small">去授权</button>
   </div>
 
-  <main class="layout single">
-    <section class="panel">
+  <main class="layout">
+    <section class="panel settings-panel">
       <div class="panel-head">
-        <h2>屏幕分屏</h2>
+        <h2>分屏设置</h2>
         <span id="version" class="muted"></span>
       </div>
 
@@ -53,12 +53,22 @@
         <div class="control">
           <label>分屏数量 <b id="countValue">4</b> 块</label>
           <input type="range" id="countRange" min="2" max="16" step="1" value="4">
-          <div class="ticks"><span>2</span><span>4</span><span>8</span><span>12</span><span>16</span></div>
+          <div class="ticks">
+            <span style="left:0%">2</span>
+            <span style="left:14.2857%">4</span>
+            <span style="left:42.8571%">8</span>
+            <span style="left:71.4286%">12</span>
+            <span style="left:100%">16</span>
+          </div>
         </div>
         <div class="control hidden" id="ratioControl">
           <label>主区域比例 <b id="ratioValue">60%</b></label>
           <input type="range" id="ratioRange" min="20" max="80" step="1" value="60">
-          <div class="ticks"><span>20%</span><span>50%</span><span>80%</span></div>
+          <div class="ticks">
+            <span style="left:0%">20%</span>
+            <span style="left:50%">50%</span>
+            <span style="left:100%">80%</span>
+          </div>
         </div>
         <div class="control apply-control">
           <label>&nbsp;</label>
@@ -66,13 +76,22 @@
         </div>
       </div>
 
+      <p class="hint">
+        调整左侧分屏方式、数量与比例，右侧实时预览当前屏幕的分屏区域。
+      </p>
+    </section>
+
+    <section class="panel preview-panel">
+      <div class="panel-head">
+        <h2>分屏预览</h2>
+        <span id="previewMeta" class="muted"></span>
+      </div>
       <div class="preview-wrap">
         <div id="preview" class="preview">
           <div id="zonesLayer" class="zones-layer"></div>
           <div id="previewEmpty" class="preview-empty hidden"></div>
         </div>
       </div>
-
       <p class="hint" id="previewHint">
         在桌面上拖动任意窗口到分屏区域松手，即可自动<strong>吸附并占满</strong>该区域；分屏区域会以虚线显示在屏幕上。
       </p>

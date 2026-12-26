@@ -147,6 +147,7 @@
     layer.textContent = '';
     const m = currentMonitor();
     if (!m) {
+      $('previewMeta').textContent = '';
       preview.style.aspectRatio = '16 / 9';
       empty.textContent = state.notice || '未检测到屏幕';
       empty.classList.remove('hidden');
@@ -154,6 +155,9 @@
     }
     empty.classList.add('hidden');
     preview.style.aspectRatio = m.rect.w + ' / ' + m.rect.h;
+    const idx = state.monitors.findIndex((x) => x.id === m.id) + 1;
+    $('previewMeta').textContent =
+      '屏幕 ' + idx + ' · ' + m.rect.w + '×' + m.rect.h + ' · ' + m.zones.length + ' 块';
     const totalW = m.rect.w || 1;
     const totalH = m.rect.h || 1;
     m.zones.forEach((z) => {
@@ -194,6 +198,7 @@
         cur.zones = res.zones;
       }
       renderTabs();
+      syncControls();
       renderPreview();
     } catch (e) {
       toast(errText(e), 'error');
