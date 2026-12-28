@@ -456,7 +456,7 @@
   function applyTranslations() {
     const d = dict();
     document.documentElement.lang = state.language;
-    document.title = d.docTitle;
+    document.title = d.docTitle + (state.version ? ' v' + state.version : '');
     document.querySelectorAll('[data-i18n]').forEach((node) => {
       const key = node.dataset.i18n;
       if (d[key] !== undefined) node.textContent = d[key];

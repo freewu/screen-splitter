@@ -124,6 +124,7 @@ fn set_language(
 ) -> Result<(), String> {
     core.set_language(&language)?;
     refresh_tray(&app, &core);
+    refresh_window_title(&app, &core);
     emit_settings_changed(&app, &core);
     Ok(())
 }
@@ -259,6 +260,17 @@ fn tray_strings(language: &str) -> TrayStrings {
 
 fn tray_tooltip(language: &str) -> String {
     format!("{} v{}", tray_strings(language).app_name, VERSION)
+}
+
+/// Native window title of the settings panel, always including the version.
+fn window_title(language: &str) -> String {
+    tray_tooltip(language)
+}
+
+fn refresh_window_title(app: &AppHandle, core: &AppCore) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_title(&window_title(&core.language()));
+    }
 }
 
 fn tray_icon(bytes: &'static [u8]) -> tauri::Result<Image<'static>> {
@@ -478,6 +490,7 @@ pub fn run() {
                         let core = app.state::<Arc<AppCore>>();
                         if core.set_language(language).is_ok() {
                             refresh_tray(app, &core);
+                            refresh_window_title(app, &core);
                             emit_settings_changed(app, &core);
                         }
                         return;
@@ -522,6 +535,7 @@ pub fn run() {
                 builder = builder.show_menu_on_left_click(false);
             }
             builder.build(app)?;
+            refresh_window_title(app.handle(), &core);
             if std::env::args().any(|arg| arg == AUTOSTART_ARG) {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
