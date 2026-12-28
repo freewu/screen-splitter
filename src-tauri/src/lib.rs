@@ -536,6 +536,13 @@ pub fn run() {
             }
             builder.build(app)?;
             refresh_window_title(app.handle(), &core);
+            // Self-heal the OS autostart entry: if it was enabled from another
+            // binary path (e.g. a dev build or an older copy), rewrite it so it
+            // points at this executable.
+            let autolaunch = app.autolaunch();
+            if autolaunch.is_enabled().unwrap_or(false) {
+                let _ = autolaunch.enable();
+            }
             if std::env::args().any(|arg| arg == AUTOSTART_ARG) {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
