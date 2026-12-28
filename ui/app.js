@@ -18,6 +18,8 @@
       guidesToggleTitle: '在屏幕上以虚线显示各分屏区域（鼠标可穿透）',
       snapToggle: '拖动窗口自动吸附',
       snapToggleTitle: '在桌面上拖动窗口到分屏区域时自动吸附',
+      autoStartToggle: '开机自动启动',
+      autoStartTitle: '登录系统后自动在后台启动分屏助手',
       permissionText: '需要「辅助功能」权限才能移动其它应用的窗口，请先授权。',
       grant: '去授权',
       settingsTitle: '分屏设置',
@@ -68,6 +70,8 @@
       toastGlobalGuidesOff: '已隐藏屏幕分屏虚线',
       toastSnapOn: '已开启拖动窗口自动吸附',
       toastSnapOff: '已关闭拖动窗口自动吸附',
+      toastAutoStartOn: '已开启开机自动启动',
+      toastAutoStartOff: '已关闭开机自动启动',
       toastPermissionRequest: '请在系统设置中开启辅助功能权限，授权后将自动刷新',
       toastPermissionGranted: '辅助功能权限已生效',
       noInvoke: '未检测到 Tauri 运行时，请通过桌面应用启动。',
@@ -79,6 +83,8 @@
       guidesToggleTitle: '在螢幕上以虛線顯示各分割區域（滑鼠可穿透）',
       snapToggle: '拖曳視窗自動吸附',
       snapToggleTitle: '在桌面上拖曳視窗到分割區域時自動吸附',
+      autoStartToggle: '開機自動啟動',
+      autoStartTitle: '登入系統後自動在背景啟動分屏助手',
       permissionText: '需要「輔助功能」權限才能移動其他應用程式的視窗，請先授權。',
       grant: '去授權',
       settingsTitle: '分割設定',
@@ -129,6 +135,8 @@
       toastGlobalGuidesOff: '已隱藏螢幕分割虛線',
       toastSnapOn: '已開啟拖曳視窗自動吸附',
       toastSnapOff: '已關閉拖曳視窗自動吸附',
+      toastAutoStartOn: '已開啟開機自動啟動',
+      toastAutoStartOff: '已關閉開機自動啟動',
       toastPermissionRequest: '請在系統設定中開啟輔助功能權限，授權後將自動重新整理',
       toastPermissionGranted: '輔助功能權限已生效',
       noInvoke: '未偵測到 Tauri 執行環境，請透過桌面應用程式啟動。',
@@ -140,6 +148,8 @@
       guidesToggleTitle: 'Show split zones as dashed outlines on screen (click-through)',
       snapToggle: 'Snap dragged windows',
       snapToggleTitle: 'Automatically snap a window when dragged onto a split zone',
+      autoStartToggle: 'Launch at login',
+      autoStartTitle: 'Start Screen Splitter in the background after you sign in',
       permissionText: 'Accessibility permission is required to move other apps’ windows. Please grant it first.',
       grant: 'Grant access',
       settingsTitle: 'Split settings',
@@ -190,6 +200,8 @@
       toastGlobalGuidesOff: 'Split guides hidden',
       toastSnapOn: 'Drag-to-snap enabled',
       toastSnapOff: 'Drag-to-snap disabled',
+      toastAutoStartOn: 'Launch at login enabled',
+      toastAutoStartOff: 'Launch at login disabled',
       toastPermissionRequest: 'Enable Accessibility in System Settings; the app will refresh after permission is granted.',
       toastPermissionGranted: 'Accessibility permission is active',
       noInvoke: 'Tauri runtime not found. Please launch the desktop app.',
@@ -201,6 +213,8 @@
       guidesToggleTitle: '画面上に分割領域を破線で表示（クリック透過）',
       snapToggle: 'ドラッグで自動スナップ',
       snapToggleTitle: 'ウィンドウを分割領域にドラッグして離すと自動でスナップ',
+      autoStartToggle: '自動起動',
+      autoStartTitle: 'ログイン後にバックグラウンドで画面分割ツールを起動します',
       permissionText: '他のアプリのウィンドウを移動するには「アクセシビリティ」権限が必要です。先に許可してください。',
       grant: '許可する',
       settingsTitle: '分割設定',
@@ -251,6 +265,8 @@
       toastGlobalGuidesOff: '画面の分割ガイドを非表示にしました',
       toastSnapOn: 'ドラッグ時の自動スナップを有効にしました',
       toastSnapOff: 'ドラッグ時の自動スナップを無効にしました',
+      toastAutoStartOn: '自動起動を有効にしました',
+      toastAutoStartOff: '自動起動を無効にしました',
       toastPermissionRequest: 'システム設定でアクセシビリティを有効にしてください。許可後に自動で更新されます。',
       toastPermissionGranted: 'アクセシビリティ権限が有効になりました',
       noInvoke: 'Tauri ランタイムが見つかりません。デスクトップアプリから起動してください。',
@@ -262,6 +278,8 @@
       guidesToggleTitle: 'Mostrar las zonas de división con líneas discontinuas (atraviesa clics)',
       snapToggle: 'Ajustar al arrastrar',
       snapToggleTitle: 'Ajustar automáticamente la ventana al soltarla sobre una zona',
+      autoStartToggle: 'Iniciar al arrancar',
+      autoStartTitle: 'Inicia el divisor de pantalla en segundo plano al iniciar sesión',
       permissionText: 'Se requiere permiso de Accesibilidad para mover ventanas de otras apps. Concédelo primero.',
       grant: 'Conceder permiso',
       settingsTitle: 'Ajustes de división',
@@ -312,6 +330,8 @@
       toastGlobalGuidesOff: 'Guías de división ocultadas',
       toastSnapOn: 'Ajuste automático al arrastrar activado',
       toastSnapOff: 'Ajuste automático al arrastrar desactivado',
+      toastAutoStartOn: 'Inicio automático activado',
+      toastAutoStartOff: 'Inicio automático desactivado',
       toastPermissionRequest: 'Activa Accesibilidad en Ajustes del sistema; la app se actualizará al conceder el permiso.',
       toastPermissionGranted: 'Permiso de Accesibilidad activo',
       noInvoke: 'No se encontró el entorno Tauri. Inicia la aplicación de escritorio.',
@@ -490,6 +510,7 @@
     guideColor: '#3b82f6',
     monitors: [],
     snapOnDrag: true,
+    autoStart: false,
     defaultLayout: null,
     permission: 'ok',
     notice: '',
@@ -841,6 +862,12 @@
       $('snapToggle').checked = state.snapOnDrag;
       $('guidesToggle').checked = state.showGuides;
       $('snapToggle').disabled = !state.canDragSnap;
+      try {
+        state.autoStart = !!(await invoke('get_auto_start'));
+      } catch (_) {
+        state.autoStart = false;
+      }
+      $('autoStartToggle').checked = state.autoStart;
       renderVersion();
       applyTheme();
       applyTranslations();
@@ -1014,6 +1041,19 @@
       await invoke('set_snap_on_drag', { enabled });
       state.snapOnDrag = enabled;
       toast(t(enabled ? 'toastSnapOn' : 'toastSnapOff'), 'ok');
+    } catch (e) {
+      ev.target.checked = !enabled;
+      toast(errText(e), 'error');
+    }
+  });
+
+  $('autoStartToggle').addEventListener('change', async (ev) => {
+    const enabled = !!ev.target.checked;
+    try {
+      const actual = await invoke('set_auto_start', { enabled });
+      state.autoStart = typeof actual === 'boolean' ? actual : enabled;
+      ev.target.checked = state.autoStart;
+      toast(t(state.autoStart ? 'toastAutoStartOn' : 'toastAutoStartOff'), 'ok');
     } catch (e) {
       ev.target.checked = !enabled;
       toast(errText(e), 'error');

@@ -15,6 +15,7 @@ A lightweight cross-platform desktop split-screen tool for Windows, Linux and ma
 - **Per-monitor control**: switch monitors with the tabs at the top. Every monitor remembers its own layout, enabled state, guide visibility and guide color; the primary monitor is selected by default, and splitting is enabled only on the primary monitor on first launch. Use **Apply to all monitors** to copy the current setup.
 - **Click-through dashed guides**: each monitor gets a transparent, borderless, always-on-top overlay that draws the numbered split zones. The overlay never blocks clicks and can be toggled globally or per monitor, with a separate color for each monitor.
 - **Drag-to-snap**: drag any running window and release it inside a split zone. The window glides into place with an ease-out animation (~170 ms) and fills the zone. Zone targeting is pointer-first, so even oversized windows snap to the zone under the cursor. On Windows, DWM extended-frame bounds are compensated for pixel-accurate fit.
+- **Launch at login**: toggle **Launch at login** in the settings header to register the app as a startup item (Windows `Run` registry key, macOS LaunchAgent, Linux XDG autostart). When started by the OS it boots straight into the tray instead of opening the panel.
 - **Tray-first workflow**: clicking the tray icon or **Open settings** shows the panel; closing the panel hides it to the tray. The tray menu includes icons for every item, a version label, a screen-guides toggle, theme and language submenus with check marks, and Quit.
 - **Embedded settings UI**: a two-column control/preview layout with live zone preview, loading animation, dark/light theme, per-monitor guide color picker, and five interface languages: 简体中文, 繁體中文, English, 日本語 and Español. All assets are local; the UI makes no external network requests.
 - **Project website included**: a zero-build static site lives in `docs/` with five languages and dark/light themes. Preview it locally with `just website`.
@@ -39,7 +40,7 @@ On macOS the settings panel shows a **Grant access** button and polls the permis
 4. Use **Screen guides** in the header, **Show guides** on a monitor, or the tray menu item to show/hide the dashed overlays. Pick a monitor’s guide color in the panel to set that monitor’s overlay color.
 5. Close the panel to keep the app running in the tray. Click the tray icon or **Open settings** to reopen it, and choose **Quit** to exit.
 
-`Drag window auto-snap` can be turned off in the settings panel or header if you only want visual guides.
+`Drag window auto-snap` can be turned off in the settings panel or header if you only want visual guides. `Launch at login` in the header starts the app in the background after you sign in.
 
 ### Configuration file
 

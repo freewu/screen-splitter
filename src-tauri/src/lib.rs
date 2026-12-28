@@ -7,6 +7,9 @@ use screen_splitter_core::config::{default_path, ConfigStore};
 use screen_splitter_core::model::{ApplyAllResponse, Layout, MonitorState, State, WindowsResponse};
 use screen_splitter_core::platform::create_backend;
 use screen_splitter_core::VERSION;
+use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_autostart::ManagerExt;
+
 use tauri::image::Image;
 use tauri::menu::{IconMenuItem, Menu, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -158,6 +161,34 @@ fn guides_payload(core: TauriState<'_, Arc<AppCore>>) -> guides::GuidePayload {
 #[tauri::command]
 fn request_permission(core: TauriState<'_, Arc<AppCore>>) {
     core.request_permission();
+}
+
+/// Arguments passed by the OS autostart entry so the app can start directly in
+/// the tray instead of opening the settings window.
+const AUTOSTART_ARG: &str = "--autostart";
+
+#[tauri::command]
+fn get_auto_start(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("读取开机自启状态失败: {e}"))
+}
+
+#[tauri::command]
+fn set_auto_start(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled {
+        manager
+            .enable()
+            .map_err(|e| format!("开启开机自启失败: {e}"))?;
+    } else {
+        manager
+            .disable()
+            .map_err(|e| format!("关闭开机自启失败: {e}"))?;
+    }
+    manager
+        .is_enabled()
+        .map_err(|e| format!("读取开机自启状态失败: {e}"))
 }
 
 struct TrayStrings {
@@ -408,6 +439,10 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app);
         }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .setup(|app| {
             let core = Arc::new(AppCore::new(
                 ConfigStore::load(default_path()),
@@ -487,6 +522,11 @@ pub fn run() {
                 builder = builder.show_menu_on_left_click(false);
             }
             builder.build(app)?;
+            if std::env::args().any(|arg| arg == AUTOSTART_ARG) {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -512,7 +552,9 @@ pub fn run() {
             set_theme,
             set_monitor_guide_color,
             guides_payload,
-            request_permission
+            request_permission,
+            get_auto_start,
+            set_auto_start
         ])
         .run(tauri::generate_context!())
         .expect("error while running screen-splitter");
