@@ -11,7 +11,7 @@ A lightweight cross-platform desktop split-screen tool for Windows, Linux and ma
 ## Highlights
 
 - **Native and lightweight**: built with Rust + Tauri v2. One standalone executable plus the system WebView (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux) — no Electron, no background server.
-- **Flexible layouts**: Grid, Columns, Rows, Main left, Main right, Main top and Main bottom. Choose 2–16 zones and tune the main-area ratio from 20% to 80%.
+- **Flexible layouts**: Grid, Columns, Rows, Main left, Main right, Main top and Main bottom. Choose 2–16 zones and tune the main-area ratio from 20% to 80%. In grid mode with an odd/unbalanced zone count, pick whether the larger rows go on top (more on top) or at the bottom (more on bottom).
 - **Per-monitor control**: switch monitors with the tabs at the top. Every monitor remembers its own layout, enabled state, guide visibility and guide color; the primary monitor is selected by default, and splitting is enabled only on the primary monitor on first launch. Use **Apply to all monitors** to copy the current setup.
 - **Click-through dashed guides**: each monitor gets a transparent, borderless, always-on-top overlay that draws the numbered split zones. The overlay never blocks clicks and can be toggled globally or per monitor, with a separate color for each monitor.
 - **Drag-to-snap**: drag any running window and release it inside a split zone. The window glides into place with an ease-out animation (~170 ms) and fills the zone. Zone targeting is pointer-first, so even oversized windows snap to the zone under the cursor. On Windows, DWM extended-frame bounds are compensated for pixel-accurate fit.

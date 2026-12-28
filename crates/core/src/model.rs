@@ -27,6 +27,11 @@ pub struct Layout {
     pub count: u32,
     #[serde(default = "default_ratio")]
     pub ratio: f64,
+    /// Grid-only row distribution when rows hold an uneven number of zones:
+    /// `Some("top-more")` (default) puts the larger rows on top,
+    /// `Some("bottom-more")` puts them at the bottom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
 }
 
 pub fn default_ratio() -> f64 {
@@ -39,6 +44,7 @@ impl Default for Layout {
             kind: "grid".into(),
             count: 4,
             ratio: 0.6,
+            fill: None,
         }
     }
 }

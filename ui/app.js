@@ -7,6 +7,7 @@
   const errText = (e) => (typeof e === 'string' ? e : (e && e.message) || String(e));
 
   const TYPE_KEYS = ['grid', 'columns', 'rows', 'main-left', 'main-right', 'main-top', 'main-bottom'];
+  const GRID_FILLS = ['top-more', 'bottom-more'];
   const NEEDS_RATIO = new Set(['main-left', 'main-right', 'main-top', 'main-bottom']);
   const LANGUAGES = ['zh-CN', 'zh-TW', 'en', 'ja', 'es'];
 
@@ -30,6 +31,10 @@
       showGuidesMonitorTitle: '控制当前屏幕是否在桌面上显示分屏虚线',
       guideColor: '虚线颜色',
       layoutMode: '分屏方式',
+      gridFill: '网格排布',
+      gridFillTopMore: '上多下少',
+      gridFillBottomMore: '上少下多',
+      gridFillTitle: '网格模式下分屏数量无法平均分行时，选择上方更多还是下方更多',
       countPrefix: '分屏数量',
       countSuffix: '块',
       mainRatioPrefix: '主区域比例',
@@ -95,6 +100,10 @@
       showGuidesMonitorTitle: '控制目前螢幕是否在桌面上顯示分割虛線',
       guideColor: '虛線顏色',
       layoutMode: '分割方式',
+      gridFill: '網格排列',
+      gridFillTopMore: '上多下少',
+      gridFillBottomMore: '上少下多',
+      gridFillTitle: '網格模式下分屏數量無法平均分行時，選擇上方較多還是下方較多',
       countPrefix: '分割數量',
       countSuffix: '塊',
       mainRatioPrefix: '主區域比例',
@@ -160,6 +169,10 @@
       showGuidesMonitorTitle: 'Show dashed split guides on this monitor',
       guideColor: 'Guide color',
       layoutMode: 'Layout',
+      gridFill: 'Grid rows',
+      gridFillTopMore: 'More on top',
+      gridFillBottomMore: 'More on bottom',
+      gridFillTitle: 'When grid rows cannot be balanced, choose whether the larger rows go on top or at the bottom',
       countPrefix: 'Zones',
       countSuffix: '',
       mainRatioPrefix: 'Main area ratio',
@@ -225,6 +238,10 @@
       showGuidesMonitorTitle: 'このモニターに分割ガイドを破線で表示',
       guideColor: 'ガイドの色',
       layoutMode: '分割方式',
+      gridFill: 'グリッド配置',
+      gridFillTopMore: '上段多め',
+      gridFillBottomMore: '下段多め',
+      gridFillTitle: 'グリッドで行を均等に分けられないとき、多い行を上にするか下にするかを選びます',
       countPrefix: '分割数',
       countSuffix: '個',
       mainRatioPrefix: 'メイン領域の比率',
@@ -290,6 +307,10 @@
       showGuidesMonitorTitle: 'Mostrar las guías discontinuas de división en este monitor',
       guideColor: 'Color de guías',
       layoutMode: 'Diseño',
+      gridFill: 'Filas de cuadrícula',
+      gridFillTopMore: 'Más arriba',
+      gridFillBottomMore: 'Más abajo',
+      gridFillTitle: 'Cuando las filas de la cuadrícula no se pueden equilibrar, elige si las filas más grandes van arriba o abajo',
       countPrefix: 'Zonas',
       countSuffix: '',
       mainRatioPrefix: 'Proporción del área principal',
@@ -587,6 +608,7 @@
     renderBanners();
     renderTabs();
     buildTypeButtons();
+    buildGridFillButtons();
     syncControls();
     renderPreview();
   }
@@ -670,9 +692,70 @@
     });
   }
 
+  // Mirrors layout::best_grid in the core crate so the panel knows whether a
+  // grid's rows hold an uneven number of zones.
+  function bestGrid(n, aspect) {
+    const a = aspect > 0 ? aspect : 16 / 9;
+    let bestCost = Infinity;
+    let rowsN = 1;
+    for (let r = 1; r <= n; r += 1) {
+      const c = Math.max(Math.ceil(n / r), 1);
+      const waste = r * c - n;
+      const cost = Math.abs(Math.log(a * r / c)) + 0.4 * waste;
+      if (cost < bestCost - 1e-9) {
+        bestCost = cost;
+        rowsN = r;
+      }
+    }
+    return rowsN;
+  }
+
+  function gridRowsUneven(m) {
+    const l = m && m.layout;
+    if (!l || l.type !== 'grid') return false;
+    const w = (m.rect && m.rect.w) || 0;
+    const h = (m.rect && m.rect.h) || 1;
+    const rowsN = bestGrid(l.count, w / Math.max(h, 1));
+    return rowsN > 1 && l.count % rowsN !== 0;
+  }
+
+  function gridFillOf(m) {
+    const fill = m && m.layout && m.layout.fill;
+    return fill === 'bottom-more' ? 'bottom-more' : 'top-more';
+  }
+
+  function buildGridFillButtons() {
+    const wrap = $('gridFillButtons');
+    if (!wrap) return;
+    if (!wrap.childElementCount) {
+      GRID_FILLS.forEach((fill) => {
+        const b = el('button', 'seg-btn', '');
+        b.type = 'button';
+        b.dataset.fill = fill;
+        b.addEventListener('click', () => {
+          const m = currentMonitor();
+          if (!m || gridFillOf(m) === fill) return;
+          m.layout.fill = fill;
+          syncControls();
+          scheduleLayout(false);
+        });
+        wrap.appendChild(b);
+      });
+    }
+    wrap.querySelectorAll('.seg-btn').forEach((b) => {
+      b.textContent = t(b.dataset.fill === 'bottom-more' ? 'gridFillBottomMore' : 'gridFillTopMore');
+    });
+  }
+
   function syncControls() {
     const m = currentMonitor();
     const typeBtns = $('typeButtons').querySelectorAll('.seg-btn');
+    const fillBtns = $('gridFillButtons').querySelectorAll('.seg-btn');
+    const gridFillControl = $('gridFillControl');
+    if (gridFillControl) {
+      gridFillControl.classList.toggle('hidden', !m || !gridRowsUneven(m));
+      gridFillControl.title = t('gridFillTitle');
+    }
     if (!m) {
       $('monitorEnabled').checked = false;
       $('monitorEnabled').disabled = true;
@@ -683,6 +766,7 @@
       $('ratioRange').disabled = true;
       $('applyAllBtn').disabled = true;
       typeBtns.forEach((b) => (b.disabled = true));
+      fillBtns.forEach((b) => (b.disabled = true));
       applyGuideColorUI();
       return;
     }
@@ -694,11 +778,15 @@
     $('monitorGuides').closest('.switch').classList.toggle('disabled', !enabled);
     $('controls').classList.toggle('disabled', !enabled);
     typeBtns.forEach((b) => (b.disabled = !enabled));
+    fillBtns.forEach((b) => (b.disabled = !enabled));
     $('countRange').disabled = !enabled;
     $('ratioRange').disabled = !enabled;
     $('applyAllBtn').disabled = !enabled;
     const l = m.layout;
     typeBtns.forEach((b) => b.classList.toggle('active', b.dataset.type === l.type));
+    const fill = gridFillOf(m);
+    fillBtns.forEach((b) => b.classList.toggle('active', b.dataset.fill === fill));
+    if (gridFillControl) gridFillControl.classList.toggle('hidden', !enabled || !gridRowsUneven(m));
     $('countRange').value = String(l.count);
     $('countValue').textContent = String(l.count);
     const pct = Math.round((l.ratio || 0.6) * 100);
@@ -758,7 +846,12 @@
     if (!m) return;
     pendingCommit = {
       monitorId: m.id,
-      layout: { type: m.layout.type, count: m.layout.count, ratio: m.layout.ratio },
+      layout: {
+        type: m.layout.type,
+        count: m.layout.count,
+        ratio: m.layout.ratio,
+        fill: gridFillOf(m),
+      },
     };
     clearTimeout(layoutTimer);
     layoutTimer = setTimeout(() => {
@@ -808,7 +901,12 @@
     btn.disabled = true;
     try {
       const res = await invoke('apply_all', {
-        layout: { type: m.layout.type, count: m.layout.count, ratio: m.layout.ratio },
+        layout: {
+          type: m.layout.type,
+          count: m.layout.count,
+          ratio: m.layout.ratio,
+          fill: gridFillOf(m),
+        },
       });
       if (res.monitors) state.monitors = normalizeGuideMonitors(res.monitors);
       if (res.defaultLayout) state.defaultLayout = res.defaultLayout;
@@ -985,6 +1083,7 @@
     const v = Math.max(2, Math.min(16, parseInt(ev.target.value, 10) || 4));
     m.layout.count = v;
     $('countValue').textContent = String(v);
+    syncControls();
     scheduleLayout(false);
   });
   $('ratioRange').addEventListener('input', (ev) => {

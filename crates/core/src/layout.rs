@@ -2,6 +2,8 @@ use crate::model::{Layout, Monitor, MonitorState, Rect, Zone};
 
 pub const MIN_ZONES: u32 = 2;
 pub const MAX_ZONES: u32 = 16;
+pub const GRID_FILL_TOP_MORE: &str = "top-more";
+pub const GRID_FILL_BOTTOM_MORE: &str = "bottom-more";
 pub const TYPES: [&str; 7] = [
     "grid",
     "columns",
@@ -17,6 +19,7 @@ pub fn default_layout() -> Layout {
         kind: "grid".into(),
         count: 4,
         ratio: 0.6,
+        fill: None,
     }
 }
 
@@ -35,6 +38,11 @@ pub fn normalize(mut l: Layout) -> Result<Layout, String> {
         l.ratio = 0.6;
     }
     l.ratio = l.ratio.clamp(0.2, 0.8);
+    l.fill = match l.fill.as_deref() {
+        Some(GRID_FILL_TOP_MORE) => Some(GRID_FILL_TOP_MORE.into()),
+        Some(GRID_FILL_BOTTOM_MORE) => Some(GRID_FILL_BOTTOM_MORE.into()),
+        _ => None,
+    };
     Ok(l)
 }
 
@@ -108,16 +116,31 @@ fn best_grid(n: u32, aspect: f64) -> (u32, u32) {
     (rows_n, cols_n)
 }
 
-fn grid(area: Rect, n: u32) -> Vec<Rect> {
+/// Cell count of each grid row: rows split the zones as evenly as possible,
+/// with `bottom_more` deciding which rows take the extra cell(s).
+fn grid_row_cells(n: u32, rows_n: u32, bottom_more: bool) -> Vec<u32> {
+    let rows_n = rows_n.max(1);
+    let base = n / rows_n;
+    let extra = n % rows_n;
+    (0..rows_n)
+        .map(|i| {
+            let takes_extra = if bottom_more {
+                i >= rows_n - extra
+            } else {
+                i < extra
+            };
+            base + u32::from(takes_extra)
+        })
+        .collect()
+}
+
+fn grid(area: Rect, n: u32, bottom_more: bool) -> Vec<Rect> {
     let (rows_n, cols_n) = best_grid(n, area.w as f64 / area.h.max(1) as f64);
     let ys = spans(area.y, area.h, rows_n as i32);
+    let cells_per_row = grid_row_cells(n, rows_n, bottom_more);
     let mut out = Vec::with_capacity(n as usize);
-    let mut remaining = n;
-    for y in &ys {
-        let cells = cols_n.min(remaining);
-        if cells == 0 {
-            break;
-        }
+    for (y, cells) in ys.iter().zip(cells_per_row) {
+        let cells = cells.min(cols_n).max(1);
         for s in spans(area.x, area.w, cells as i32) {
             out.push(Rect {
                 x: s.start,
@@ -126,7 +149,6 @@ fn grid(area: Rect, n: u32) -> Vec<Rect> {
                 h: y.length,
             });
         }
-        remaining -= cells;
     }
     out
 }
@@ -332,7 +354,11 @@ pub fn zones(layout: &Layout, area: Rect) -> Vec<Zone> {
         "main-right" => main_right(area, l.count, l.ratio),
         "main-top" => main_top(area, l.count, l.ratio),
         "main-bottom" => main_bottom(area, l.count, l.ratio),
-        _ => grid(area, l.count),
+        _ => grid(
+            area,
+            l.count,
+            l.fill.as_deref() == Some(GRID_FILL_BOTTOM_MORE),
+        ),
     };
     rects
         .into_iter()
@@ -376,6 +402,7 @@ mod tests {
             kind: "".into(),
             count: 0,
             ratio: 0.1,
+            fill: None,
         })
         .unwrap();
         assert_eq!(l.kind, "grid");
@@ -386,6 +413,7 @@ mod tests {
             kind: "columns".into(),
             count: 99,
             ratio: 0.9,
+            fill: None,
         })
         .unwrap();
         assert_eq!(l.count, 16);
@@ -394,7 +422,8 @@ mod tests {
         assert!(normalize(Layout {
             kind: "nope".into(),
             count: 4,
-            ratio: 0.6
+            ratio: 0.6,
+            fill: None,
         })
         .is_err());
     }
@@ -413,6 +442,7 @@ mod tests {
                     kind: kind.into(),
                     count,
                     ratio: 0.6,
+                    fill: None,
                 };
                 let zs = zones(&l, area);
                 assert!(!zs.is_empty(), "{kind} {count}");
@@ -439,10 +469,42 @@ mod tests {
             kind: "columns".into(),
             count: 2,
             ratio: 0.6,
+            fill: None,
         };
         let zs = zones(&l, area);
         assert_eq!(zone_at(&zs, 10, 10), Some(0));
         assert_eq!(zone_at(&zs, 600, 10), Some(1));
         assert_eq!(zone_at(&zs, 1200, 10), None);
+    }
+
+    #[test]
+    fn grid_odd_count_switches_heavier_row() {
+        let area = Rect {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1080,
+        };
+        let rows_of = |fill: Option<&str>| {
+            let l = Layout {
+                kind: "grid".into(),
+                count: 5,
+                ratio: 0.6,
+                fill: fill.map(str::to_string),
+            };
+            let zs = zones(&l, area);
+            assert_eq!(zs.len(), 5);
+            let top = zs[0].rect.y;
+            let bottom = zs.iter().map(|z| z.rect.y).max().unwrap();
+            (
+                zs.iter().filter(|z| z.rect.y == top).count(),
+                zs.iter().filter(|z| z.rect.y == bottom).count(),
+            )
+        };
+        assert_eq!(rows_of(None), (3, 2));
+        assert_eq!(rows_of(Some(GRID_FILL_TOP_MORE)), (3, 2));
+        assert_eq!(rows_of(Some(GRID_FILL_BOTTOM_MORE)), (2, 3));
+        // Unknown values fall back to the default (top-heavy) layout.
+        assert_eq!(rows_of(Some("sideways")), (3, 2));
     }
 }

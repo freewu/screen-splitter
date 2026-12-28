@@ -270,6 +270,7 @@ mod tests {
                             kind: "columns".into(),
                             count: 3,
                             ratio: 0.55,
+                            fill: Some("bottom-more".into()),
                         },
                         enabled: Some(true),
                         show_guides: false,
@@ -287,6 +288,7 @@ mod tests {
         assert_eq!(reloaded.snapshot().guide_color, "#ff8800");
         let mon = &reloaded.snapshot().monitors["mon-1"];
         assert_eq!(mon.layout.kind, "columns");
+        assert_eq!(mon.layout.fill.as_deref(), Some("bottom-more"));
         assert_eq!(mon.layout.count, 3);
         assert_eq!(mon.enabled, Some(true));
         assert!(!mon.show_guides);

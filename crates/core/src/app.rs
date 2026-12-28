@@ -569,6 +569,7 @@ mod tests {
                 kind: "columns".into(),
                 count: 2,
                 ratio: 0.6,
+                fill: None,
             },
         )
         .unwrap();
@@ -591,6 +592,7 @@ mod tests {
             kind: "rows".into(),
             count: 3,
             ratio: 0.5,
+            fill: None,
         });
         assert_eq!(res.unwrap().monitors[0].zones.len(), 3);
         let _ = fs::remove_dir_all(&dir);
@@ -793,6 +795,7 @@ mod tests {
                     kind: "rows".into(),
                     count: 3,
                     ratio: 0.7,
+                    fill: None,
                 },
             )
             .unwrap();
@@ -844,6 +847,7 @@ mod tests {
                     kind: "rows".into(),
                     count: 3,
                     ratio: 0.6,
+                    fill: None,
                 },
             )
             .unwrap();
@@ -961,6 +965,7 @@ mod tests {
                 kind: "grid".into(),
                 count: 5,
                 ratio: 0.5,
+                fill: None,
             },
         )
         .unwrap();
@@ -1145,6 +1150,7 @@ mod tests {
                     kind: "rows".into(),
                     count: 2,
                     ratio: 0.5,
+                    fill: None,
                 })
                 .unwrap();
             assert_eq!(res.monitors[0].guide_color, config::DEFAULT_GUIDE_COLOR);
