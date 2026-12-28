@@ -84,7 +84,7 @@ just VERSION=1.2.3 release # 自訂寫入執行檔的版本號
 說明：
 
 - Tauri 桌面應用程式不支援跨作業系統編譯：Windows、Linux、macOS 產物必須分別在對應系統上建置；GitHub Actions 發佈工作流程使用原生 runner 矩陣涵蓋六個目標平台。
-- `just release` 透過 `SCREEN_SPLITTER_VERSION` 在建置時注入版本號；版本由 `git describe --tags` 推導（`justfile` 中 fallback 為 `1.0.0`），也可用 `VERSION=...` 覆寫。
+- `just release` 透過 `SCREEN_SPLITTER_VERSION` 在建置時注入版本號；版本由 `git describe --tags` 推導（`justfile` 中 fallback 為 `1.1.0`），也可用 `VERSION=...` 覆寫。
 - macOS 視窗控制使用 Objective-C 橋接（`crates/core/native/darwin.m`），由 `build.rs` 透過 `cc` 編譯，需要 Xcode 命令列工具。
 - `just bundle` 呼叫 `npx tauri build`；發佈工作流程上傳的是獨立可執行檔壓縮包（`.zip` / `.tar.gz`）到 GitHub Release。
 - `just website` 執行 `scripts/preview_docs.py` 並開啟 `http://127.0.0.1:4173`；使用 `NO_BROWSER=1 just website` 可僅啟動服務而不開啟瀏覽器。

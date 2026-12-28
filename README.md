@@ -85,7 +85,7 @@ just VERSION=1.2.3 release # override the version stamped into the binary
 Notes:
 
 - Tauri desktop apps cannot be cross-compiled between operating systems. Build Windows on Windows, Linux on Linux and macOS on macOS; the GitHub Actions release workflow uses native runners for all six targets.
-- `just release` writes version information at compile time via `SCREEN_SPLITTER_VERSION`, derived from `git describe --tags` (fallback `1.0.0` in `justfile`) or `VERSION=...`.
+- `just release` writes version information at compile time via `SCREEN_SPLITTER_VERSION`, derived from `git describe --tags` (fallback `1.1.0` in `justfile`) or `VERSION=...`.
 - macOS window control uses an Objective-C bridge (`crates/core/native/darwin.m`) compiled by `cc` in `build.rs`, so Xcode Command Line Tools are required.
 - `just bundle` calls `npx tauri build`; the release workflow instead uploads standalone binary archives (`.zip` / `.tar.gz`) to GitHub Releases.
 - `just website` runs `scripts/preview_docs.py` and opens `http://127.0.0.1:4173`; use `NO_BROWSER=1 just website` to skip opening a browser.
