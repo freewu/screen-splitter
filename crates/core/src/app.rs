@@ -2,7 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::config::{self, Config, ConfigStore, MonitorConfig};
 use crate::layout;
-use crate::model::{ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State, WindowsResponse};
+use crate::model::{
+    ApplyAllResponse, Layout, Monitor, MonitorState, Rect, State, WindowsResponse, Zone,
+};
 use crate::platform::{Backend, DragEvent, PERM_OK};
 use crate::VERSION;
 
@@ -373,43 +375,94 @@ impl AppCore {
             Ok(m) => m,
             Err(_) => return,
         };
-        // Prefer the pointer position: for windows larger than a zone (or even larger
-        // than the monitor) the window center can be far away from where the user
-        // dropped it, or even off every monitor.
-        let center = ev.rect.center();
-        let points: Vec<(i32, i32)> = match ev.cursor {
-            Some(c) if c != center => vec![c, center],
-            _ => vec![center],
-        };
-        for (px, py) in points {
-            for m in &monitors {
-                if !m.bounds.contains(px, py) && !m.rect.contains(px, py) {
-                    continue;
-                }
+        let targets: Vec<(&Monitor, Vec<Zone>)> = monitors
+            .iter()
+            .filter_map(|m| {
                 let mc = Self::monitor_config(&cfg, m);
-                if !Self::monitor_enabled(&mc, m) {
-                    continue;
+                Self::monitor_enabled(&mc, m).then(|| (m, layout::zones(&mc.layout, m.rect)))
+            })
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+
+        // 1. Prefer the pointer position: for windows larger than a zone (or even
+        //    larger than the monitor) the window center can be far away from where
+        //    the user dropped it, or even off every monitor.
+        let mut pick = ev
+            .cursor
+            .and_then(|(px, py)| zone_at_point(&targets, px, py));
+        // 2. Pointer outside every enabled monitor (e.g. over a disabled monitor or
+        //    another screen): snap to the zone most covered by the dragged window.
+        if pick.is_none() {
+            let mut best: Option<(i64, String, Rect, usize)> = None;
+            for (m, zones) in &targets {
+                for z in zones {
+                    let area = overlap_area(ev.rect, z.rect);
+                    let better = match &best {
+                        Some((best_area, _, _, _)) => area > *best_area,
+                        None => true,
+                    };
+                    if area > 0 && better {
+                        best = Some((area, m.id.clone(), z.rect, z.index));
+                    }
                 }
-                let zones = layout::zones(&mc.layout, m.rect);
-                let zi = layout::zone_at(&zones, px, py).or_else(|| {
-                    // Pointer over taskbar / outside work area: clamp into the work area.
-                    let cx = px.clamp(m.rect.x, m.rect.x + m.rect.w - 1);
-                    let cy = py.clamp(m.rect.y, m.rect.y + m.rect.h - 1);
-                    layout::zone_at(&zones, cx, cy)
-                });
-                let Some(zi) = zi else {
-                    continue;
-                };
-                let target = zones[zi].rect;
-                if nearly_equal(ev.rect, target, 3) {
-                    return;
-                }
-                if self.animate_snap(&ev.window_id, ev.rect, target).is_ok() {
-                    self.notify_snap(&m.id, zi);
-                }
-                return;
+            }
+            if let Some((_, monitor_id, rect, zone_index)) = best {
+                pick = Some((monitor_id, rect, zone_index));
             }
         }
+        // 3. Last fallback: the window center point.
+        if pick.is_none() {
+            let (cx, cy) = ev.rect.center();
+            pick = zone_at_point(&targets, cx, cy);
+        }
+        let Some((monitor_id, target, zone_index)) = pick else {
+            return;
+        };
+        // Even when the window is already within a few pixels of the zone, snap it
+        // exactly and pulse the guide so every zone gives the same feedback.
+        if self.animate_snap(&ev.window_id, ev.rect, target).is_ok() {
+            self.notify_snap(&monitor_id, zone_index);
+        }
+    }
+}
+
+fn zone_at_point(
+    targets: &[(&Monitor, Vec<Zone>)],
+    px: i32,
+    py: i32,
+) -> Option<(String, Rect, usize)> {
+    for (m, zones) in targets {
+        if !m.bounds.contains(px, py) && !m.rect.contains(px, py) {
+            continue;
+        }
+        let zi = layout::zone_at(zones, px, py).or_else(|| {
+            // Pointer over taskbar / outside work area: clamp into the work area.
+            let cx = px.clamp(m.rect.x, m.rect.x + m.rect.w - 1);
+            let cy = py.clamp(m.rect.y, m.rect.y + m.rect.h - 1);
+            layout::zone_at(zones, cx, cy)
+        });
+        if let Some(zi) = zi {
+            if let Some(z) = zones.get(zi) {
+                return Some((m.id.clone(), z.rect, zi));
+            }
+        }
+    }
+    None
+}
+
+fn overlap_area(a: Rect, b: Rect) -> i64 {
+    let ax2 = a.x as i64 + a.w as i64;
+    let ay2 = a.y as i64 + a.h as i64;
+    let bx2 = b.x as i64 + b.w as i64;
+    let by2 = b.y as i64 + b.h as i64;
+    let w = ax2.min(bx2) - (a.x as i64).max(b.x as i64);
+    let h = ay2.min(by2) - (a.y as i64).max(b.y as i64);
+    if w > 0 && h > 0 {
+        w * h
+    } else {
+        0
     }
 }
 
@@ -881,6 +934,156 @@ mod tests {
         assert!(st[1].zones.is_empty());
         assert_eq!(st[1].layout.count, 3);
         assert!(st[0].enabled && st[0].show_guides);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drag_snaps_to_every_zone_by_pointer() {
+        let (store, dir) = temp_store("all-zones");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: snaps.clone(),
+            }),
+        );
+        let flashes: Arc<Mutex<Vec<(String, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+        let flash_sink = flashes.clone();
+        app.set_guide_hook(move |monitor_id, zone_index| {
+            flash_sink
+                .lock()
+                .unwrap()
+                .push((monitor_id.to_string(), zone_index));
+        });
+        app.set_layout(
+            "m1",
+            Layout {
+                kind: "grid".into(),
+                count: 5,
+                ratio: 0.5,
+            },
+        )
+        .unwrap();
+        let zones = app.monitor_states().unwrap()[0].zones.clone();
+        assert_eq!(zones.len(), 5);
+        for (index, zone) in zones.iter().enumerate() {
+            snaps.lock().unwrap().clear();
+            flashes.lock().unwrap().clear();
+            let cx = zone.rect.x + zone.rect.w / 2;
+            let cy = zone.rect.y + zone.rect.h / 2;
+            app.handle_drag(DragEvent {
+                window_id: format!("w{index}"),
+                rect: Rect {
+                    x: 10,
+                    y: 10,
+                    w: 300,
+                    h: 200,
+                },
+                cursor: Some((cx, cy)),
+            });
+            let log = snaps.lock().unwrap();
+            assert!(!log.is_empty(), "zone {index} did not snap");
+            let last = log.last().unwrap();
+            assert_eq!(last.0, format!("w{index}"));
+            assert_eq!(last.1, zone.rect, "zone {index} wrong target");
+            assert_eq!(
+                *flashes.lock().unwrap(),
+                vec![("m1".to_string(), index)],
+                "zone {index} did not flash"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn drag_with_pointer_off_enabled_monitor_uses_window_overlap() {
+        let (store, dir) = temp_store("overlap");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(TwoMonitors {
+                snaps: snaps.clone(),
+            }),
+        );
+        let flashes: Arc<Mutex<Vec<(String, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+        let flash_sink = flashes.clone();
+        app.set_guide_hook(move |monitor_id, zone_index| {
+            flash_sink
+                .lock()
+                .unwrap()
+                .push((monitor_id.to_string(), zone_index));
+        });
+        // m2 is disabled by default; pointer and window center sit over it while the
+        // window body covers m1's right-most zone (grid/4 columns -> x 750..1000).
+        app.handle_drag(DragEvent {
+            window_id: "wide".into(),
+            rect: Rect {
+                x: 650,
+                y: 0,
+                w: 1250,
+                h: 500,
+            },
+            cursor: Some((1800, 100)),
+        });
+        let log = snaps.lock().unwrap();
+        assert!(!log.is_empty());
+        let last = log.last().unwrap();
+        assert_eq!(last.0, "wide");
+        assert_eq!(
+            last.1,
+            Rect {
+                x: 750,
+                y: 0,
+                w: 250,
+                h: 500
+            }
+        );
+        assert_eq!(*flashes.lock().unwrap(), vec![("m1".to_string(), 3)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn near_aligned_drop_still_snaps_and_flashes() {
+        let (store, dir) = temp_store("near-aligned");
+        let snaps: SnapLog = Arc::new(Mutex::new(Vec::new()));
+        let app = AppCore::new(
+            store,
+            Box::new(MockBackend {
+                snaps: snaps.clone(),
+            }),
+        );
+        let flashes: Arc<Mutex<Vec<(String, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+        let flash_sink = flashes.clone();
+        app.set_guide_hook(move |monitor_id, zone_index| {
+            flash_sink
+                .lock()
+                .unwrap()
+                .push((monitor_id.to_string(), zone_index));
+        });
+        // Released 2 px off the exact zone geometry (inside the old early-return
+        // tolerance): must still be corrected exactly and pulse the guide.
+        app.handle_drag(DragEvent {
+            window_id: "near".into(),
+            rect: Rect {
+                x: 752,
+                y: 1,
+                w: 248,
+                h: 499,
+            },
+            cursor: Some((900, 250)),
+        });
+        let log = snaps.lock().unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(
+            log[0].1,
+            Rect {
+                x: 750,
+                y: 0,
+                w: 250,
+                h: 500
+            }
+        );
+        assert_eq!(*flashes.lock().unwrap(), vec![("m1".to_string(), 3)]);
         let _ = fs::remove_dir_all(&dir);
     }
 
